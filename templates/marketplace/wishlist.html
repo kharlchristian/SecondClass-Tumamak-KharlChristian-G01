@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}My wishlist · SecondClass{% endblock %}
+{% block content %}
+<section class="welcome">
+  <p class="eyebrow">Buyer workspace</p>
+  <h1>My wishlist</h1>
+  <p class="muted">Saved textbooks stay here so you can keep track of their listing status.</p>
+</section>
+{% if entries %}
+  <section class="listing-grid" aria-label="Your wishlisted textbooks">
+    {% for entry in entries %}
+      <article class="listing-card">
+        <span class="status-badge status-{{ entry.listing.status|lower }}">{{ entry.listing.get_status_display }}</span>
+        <h2><a href="{% url 'marketplace:listing_detail' entry.listing.pk %}">{{ entry.listing.title }}</a></h2>
+        <div class="listing-meta">
+          <span>{{ entry.listing.course.course_code }}</span>
+          <span>{{ entry.listing.get_condition_display }}</span>
+          <span>Edition {{ entry.listing.edition }}</span>
+        </div>
+        <p><strong>PHP {{ entry.listing.price }}</strong></p>
+        <form method="post" action="{% url 'marketplace:wishlist_remove' entry.pk %}">
+          {% csrf_token %}
+          <button class="button button-secondary" type="submit">Remove from wishlist</button>
+        </form>
+      </article>
+    {% endfor %}
+  </section>
+{% else %}
+  <section class="panel"><h2>Your wishlist is empty</h2><p class="muted">Save a textbook from the marketplace to keep track of it here.</p></section>
+{% endif %}
+{% endblock %}

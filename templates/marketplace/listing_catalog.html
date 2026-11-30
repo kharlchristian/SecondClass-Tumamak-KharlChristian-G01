@@ -35,6 +35,16 @@
         </div>
         <p><strong>PHP {{ listing.price }}</strong></p>
         <p class="muted">Seller: {{ listing.seller.full_name|default:listing.seller.username }}</p>
+        {% if listing.seller_id != user.id %}
+          {% if listing.pk in wishlist_listing_ids %}
+            <p class="muted">Saved to your wishlist</p>
+          {% else %}
+            <form method="post" action="{% url 'marketplace:wishlist_add' listing.pk %}">
+              {% csrf_token %}
+              <button class="button button-primary" type="submit">Add to wishlist</button>
+            </form>
+          {% endif %}
+        {% endif %}
       </article>
     {% endfor %}
   </section>
