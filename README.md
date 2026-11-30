@@ -76,6 +76,14 @@ SQLite is not used by the application. Django's default database is PostgreSQL; 
 
 Apply the new marketplace migrations with `python manage.py migrate` as part of the local setup.
 
+## Wishlists and listing alerts
+
+- Students can save available textbooks from the marketplace to a personal wishlist and remove saved items at any time. A student cannot save their own listing, and wishlist entries are private to their owner.
+- A student's saved listings remain visible in their wishlist if their status changes. When a seller changes a saved textbook's status or an administrator removes it, an in-app alert records the latest status.
+- Students can view and mark their own alerts as read. Repeated changes to the same listing update its existing alert rather than creating duplicate alerts.
+- Wishlist entries and alerts are stored in PostgreSQL and are removed with their associated listing or account.
+- Apply migrations with `python manage.py migrate` to create the wishlist and alert tables.
+
 ## Tests
 
 Run the account and marketplace tests using the test-only settings module:

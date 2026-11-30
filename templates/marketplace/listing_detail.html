@@ -17,6 +17,14 @@
     <span>Price</span><strong>PHP {{ listing.price }}</strong>
     <span>Seller</span><strong>{{ listing.seller.full_name|default:listing.seller.username }}</strong>
   </dl>
+  {% if not is_owner and is_wishlisted %}
+    <p class="muted">This textbook is in your wishlist.</p>
+  {% elif not is_owner and listing.status == "AVAILABLE" %}
+    <form method="post" action="{% url 'marketplace:wishlist_add' listing.pk %}">
+      {% csrf_token %}
+      <button class="button button-primary" type="submit">Add to wishlist</button>
+    </form>
+  {% endif %}
   {% if is_owner %}
     <div class="listing-actions">
       <a class="button button-primary" href="{% url 'marketplace:listing_update' listing.pk %}">Edit listing</a>
