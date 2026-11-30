@@ -98,3 +98,52 @@ class Listing(models.Model):
 
     def __str__(self):
         return f"{self.title} ({self.course.course_code})"
+
+
+class WishlistEntry(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="marketplace_wishlist",
+    )
+    listing = models.ForeignKey(
+        Listing,
+        on_delete=models.CASCADE,
+        related_name="wishlist_entries",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=("user", "listing"), name="unique_wishlist_entry"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} saved {self.listing}"
+
+
+class ListingAlert(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="marketplace_alerts",
+    )
+    listing = models.ForeignKey(
+        Listing,
+        on_delete=models.CASCADE,
+        related_name="alerts",
+    )
+    status = models.CharField(max_length=15, choices=Listing.Status.choices)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=("user", "listing"), name="unique_listing_alert"),
+        ]
+
+    def __str__(self):
+        return f"Alert for {self.user}: {self.listing}"

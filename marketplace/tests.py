@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Course, Listing
+from .models import Course, Listing, ListingAlert, WishlistEntry
 
 
 User = get_user_model()
@@ -220,8 +220,9 @@ class ListingWorkflowTests(TestCase):
         self.assertEqual(Listing.objects.count(), 20)
 
     def test_admin_can_remove_listing_but_students_cannot_open_moderation(self):
-        listing = self.create_listing(status=Listing.Status.SOLD)
+        listing = self.create_listing()
         self.client.force_login(self.other_student)
+        self.client.post(reverse("marketplace:wishlist_add", args=[listing.pk]))
         self.assertEqual(self.client.get(reverse("marketplace:listing_moderation")).status_code, 403)
         self.assertEqual(self.client.get(reverse("marketplace:admin_panel")).status_code, 403)
 
@@ -232,6 +233,8 @@ class ListingWorkflowTests(TestCase):
         self.assertRedirects(response, reverse("marketplace:listing_moderation"))
         listing.refresh_from_db()
         self.assertEqual(listing.status, Listing.Status.REMOVED)
+        alert = ListingAlert.objects.get(user=self.other_student, listing=listing)
+        self.assertEqual(alert.status, Listing.Status.REMOVED)
 
     def test_custom_admin_can_manage_courses_and_cannot_delete_courses_with_listings(self):
         self.client.force_login(self.admin)
@@ -273,4 +276,93 @@ class ListingWorkflowTests(TestCase):
         self.assertRedirects(
             response,
             f"{reverse('accounts:login')}?next={reverse('marketplace:listing_catalog')}",
+        )
+
+    def test_student_can_add_view_and_remove_a_wishlist_entry(self):
+        listing = self.create_listing()
+        self.client.force_login(self.other_student)
+
+        response = self.client.post(reverse("marketplace:wishlist_add", args=[listing.pk]))
+        self.assertRedirects(response, reverse("marketplace:wishlist"))
+        entry = WishlistEntry.objects.get(user=self.other_student, listing=listing)
+        self.assertContains(self.client.get(reverse("marketplace:wishlist")), listing.title)
+
+        response = self.client.post(reverse("marketplace:wishlist_add", args=[listing.pk]))
+        self.assertRedirects(response, reverse("marketplace:wishlist"))
+        self.assertEqual(WishlistEntry.objects.filter(user=self.other_student, listing=listing).count(), 1)
+
+        self.client.force_login(self.seller)
+        self.assertEqual(
+            self.client.post(reverse("marketplace:wishlist_remove", args=[entry.pk])).status_code,
+            404,
+        )
+
+        self.client.force_login(self.other_student)
+        response = self.client.post(reverse("marketplace:wishlist_remove", args=[entry.pk]))
+        self.assertRedirects(response, reverse("marketplace:wishlist"))
+        self.assertFalse(WishlistEntry.objects.filter(pk=entry.pk).exists())
+
+    def test_wishlist_status_changes_create_and_update_private_alerts(self):
+        listing = self.create_listing()
+        self.client.force_login(self.other_student)
+        self.client.post(reverse("marketplace:wishlist_add", args=[listing.pk]))
+
+        self.client.force_login(self.seller)
+        self.client.post(
+            reverse("marketplace:listing_update_status", args=[listing.pk]),
+            {"status": Listing.Status.RESERVED},
+        )
+        alert = ListingAlert.objects.get(user=self.other_student, listing=listing)
+        self.assertEqual(alert.status, Listing.Status.RESERVED)
+        self.assertFalse(alert.is_read)
+
+        self.client.force_login(self.other_student)
+        self.assertContains(self.client.get(reverse("marketplace:listing_alerts")), "Reserved")
+        self.assertContains(self.client.get(reverse("marketplace:listing_detail", args=[listing.pk])), listing.title)
+        self.client.force_login(self.seller)
+        self.assertEqual(
+            self.client.post(reverse("marketplace:listing_alert_mark_read", args=[alert.pk])).status_code,
+            404,
+        )
+        alert.refresh_from_db()
+        self.assertFalse(alert.is_read)
+
+        self.client.force_login(self.other_student)
+        self.client.post(reverse("marketplace:listing_alert_mark_read", args=[alert.pk]))
+        alert.refresh_from_db()
+        self.assertTrue(alert.is_read)
+
+        self.client.force_login(self.seller)
+        self.client.post(
+            reverse("marketplace:listing_update_status", args=[listing.pk]),
+            {"status": Listing.Status.SOLD},
+        )
+        alert.refresh_from_db()
+        self.assertEqual(alert.status, Listing.Status.SOLD)
+        self.assertFalse(alert.is_read)
+        self.assertEqual(ListingAlert.objects.filter(user=self.other_student, listing=listing).count(), 1)
+
+        self.client.force_login(self.seller)
+        response = self.client.get(reverse("marketplace:listing_alerts"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, listing.title)
+
+        self.client.force_login(self.other_student)
+        entry = WishlistEntry.objects.get(user=self.other_student, listing=listing)
+        self.client.post(reverse("marketplace:wishlist_remove", args=[entry.pk]))
+        self.assertFalse(ListingAlert.objects.filter(user=self.other_student, listing=listing).exists())
+
+    def test_only_available_other_students_listings_can_be_wishlisted(self):
+        listing = self.create_listing()
+        self.client.force_login(self.seller)
+        response = self.client.post(reverse("marketplace:wishlist_add", args=[listing.pk]))
+        self.assertRedirects(response, reverse("marketplace:listing_detail", args=[listing.pk]))
+        self.assertFalse(WishlistEntry.objects.exists())
+
+        listing.status = Listing.Status.SOLD
+        listing.save()
+        self.client.force_login(self.other_student)
+        self.assertEqual(
+            self.client.post(reverse("marketplace:wishlist_add", args=[listing.pk])).status_code,
+            404,
         )

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Listing alerts · SecondClass{% endblock %}
+{% block content %}
+<section class="welcome">
+  <p class="eyebrow">Buyer workspace</p>
+  <h1>Listing alerts</h1>
+  <p class="muted">Status changes for textbooks you have saved appear here.</p>
+</section>
+{% if alerts %}
+  <section class="listing-grid" aria-label="Your listing alerts">
+    {% for alert in alerts %}
+      <article class="listing-card">
+        <span class="status-badge status-{{ alert.status|lower }}">{{ alert.get_status_display }}</span>
+        <h2><a href="{% url 'marketplace:listing_detail' alert.listing.pk %}">{{ alert.listing.title }}</a></h2>
+        <p>{{ alert.listing.course.course_code }} · {{ alert.listing.edition }} edition</p>
+        <p class="muted">The listing status changed to {{ alert.get_status_display|lower }}.</p>
+        <p class="muted">{% if alert.is_read %}Read{% else %}Unread{% endif %} · {{ alert.updated_at }}</p>
+        {% if not alert.is_read %}
+          <form method="post" action="{% url 'marketplace:listing_alert_mark_read' alert.pk %}">
+            {% csrf_token %}
+            <button class="button button-secondary" type="submit">Mark as read</button>
+          </form>
+        {% endif %}
+      </article>
+    {% endfor %}
+  </section>
+{% else %}
+  <section class="panel"><h2>No alerts yet</h2><p class="muted">When a saved textbook's status changes, you will see an alert here.</p></section>
+{% endif %}
+{% endblock %}
