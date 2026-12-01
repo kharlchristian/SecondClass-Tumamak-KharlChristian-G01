@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .forms import CourseForm, ListingFilterForm, ListingForm, ListingStatusForm, MessageForm
-from .models import Course, Listing, ListingAlert, Message, WishlistEntry
+from .models import Conversation, Course, Listing, ListingAlert, Message, WishlistEntry
 
 
 User = get_user_model()
@@ -140,26 +140,26 @@ def my_listings(request):
 
 @student_required
 def message_inbox(request):
-    listing_ids = Message.objects.filter(
-        Q(sender=request.user) | Q(recipient=request.user)
-    ).values_list("listing_id", flat=True).distinct()
-    listings = Listing.objects.filter(pk__in=listing_ids).select_related(
-        "course", "seller"
-    ).annotate(last_message_at=Max("messages__sent_at")).order_by("-last_message_at", "-pk")
-    return render(request, "marketplace/message_inbox.html", {"listings": listings})
-
-
-def _conversation_buyer_id(listing, first_message):
-    if first_message is None:
-        return None
-    if first_message.sender_id != listing.seller_id:
-        return first_message.sender_id
-    return first_message.recipient_id
+    conversations = (
+        Conversation.objects.filter(Q(buyer=request.user) | Q(listing__seller=request.user))
+        .select_related("buyer", "listing__course", "listing__seller")
+        .annotate(
+            last_message_at=Max("messages__sent_at"),
+            unread_count=Count(
+                "messages",
+                filter=Q(messages__recipient=request.user, messages__is_read=False),
+            ),
+        )
+        .order_by("-last_message_at", "-pk")
+    )
+    return render(request, "marketplace/message_inbox.html", {"conversations": conversations})
 
 
 @student_required
 def message_thread(request, pk):
     listing = get_object_or_404(Listing.objects.select_related("seller", "course"), pk=pk)
+    if listing.seller_id == request.user.id:
+        raise PermissionDenied
 
     if request.method == "POST":
         with transaction.atomic():
@@ -167,55 +167,52 @@ def message_thread(request, pk):
                 Listing.objects.select_for_update().select_related("seller"),
                 pk=pk,
             )
-            first_message = Message.objects.filter(listing=listing).first()
-            buyer_id = _conversation_buyer_id(listing, first_message)
+            if listing.seller_id == request.user.id:
+                raise PermissionDenied
 
-            if request.user.id == listing.seller_id:
-                if buyer_id is None:
+            conversation = Conversation.objects.filter(
+                listing=listing,
+                buyer=request.user,
+            ).first()
+            if conversation is None:
+                if listing.status != Listing.Status.AVAILABLE:
                     raise PermissionDenied
-                recipient = get_object_or_404(User, pk=buyer_id)
-            else:
-                if buyer_id is not None and buyer_id != request.user.id:
-                    raise PermissionDenied
-                if buyer_id is None and listing.status != Listing.Status.AVAILABLE:
-                    raise PermissionDenied
-                recipient = listing.seller
+                conversation = Conversation(listing=listing, buyer=request.user)
 
             form = MessageForm(
                 request.POST,
-                listing=listing,
+                conversation=conversation,
                 sender=request.user,
-                recipient=recipient,
+                recipient=listing.seller,
             )
             if form.is_valid():
+                if conversation._state.adding:
+                    conversation.full_clean()
+                    conversation.save()
                 form.save()
                 messages.success(request, "Your message has been sent.")
-                return redirect("marketplace:message_thread", pk=listing.pk)
+                return redirect("marketplace:conversation_detail", pk=conversation.pk)
     else:
-        first_message = Message.objects.filter(listing=listing).first()
-        buyer_id = _conversation_buyer_id(listing, first_message)
-        if request.user.id == listing.seller_id:
-            if buyer_id is None:
-                recipient = None
-            else:
-                recipient = get_object_or_404(User, pk=buyer_id)
-        else:
-            if buyer_id is not None and buyer_id != request.user.id:
-                raise PermissionDenied
-            if buyer_id is None and listing.status != Listing.Status.AVAILABLE:
-                raise PermissionDenied
-            recipient = listing.seller
-        form = (
-            MessageForm(listing=listing, sender=request.user, recipient=recipient)
-            if recipient is not None
-            else None
+        existing_conversation = Conversation.objects.filter(
+            listing=listing,
+            buyer=request.user,
+        ).first()
+        if existing_conversation:
+            return redirect("marketplace:conversation_detail", pk=existing_conversation.pk)
+        if listing.status != Listing.Status.AVAILABLE:
+            raise PermissionDenied
+        conversation = Conversation(listing=listing, buyer=request.user)
+        form = MessageForm(
+            conversation=conversation,
+            sender=request.user,
+            recipient=listing.seller,
         )
 
-    conversation_messages = Message.objects.filter(listing=listing).select_related(
-        "sender", "recipient"
+    conversation_messages = (
+        conversation.messages.select_related("sender", "recipient")
+        if conversation.pk
+        else Message.objects.none()
     )
-    if request.method == "GET":
-        conversation_messages.filter(recipient=request.user, is_read=False).update(is_read=True)
 
     return render(
         request,
@@ -224,7 +221,66 @@ def message_thread(request, pk):
             "listing": listing,
             "conversation_messages": conversation_messages,
             "form": form,
-            "is_seller": request.user.id == listing.seller_id,
+            "is_seller": False,
+            "conversation": conversation,
+            "other_party": listing.seller,
+        },
+    )
+
+
+@student_required
+def conversation_detail(request, pk):
+    accessible_conversations = Conversation.objects.filter(
+        Q(buyer=request.user) | Q(listing__seller=request.user)
+    )
+    conversation = get_object_or_404(
+        accessible_conversations.select_related("buyer", "listing__seller", "listing__course"),
+        pk=pk,
+    )
+    is_seller = conversation.listing.seller_id == request.user.id
+    recipient = conversation.buyer if is_seller else conversation.listing.seller
+
+    if request.method == "POST":
+        with transaction.atomic():
+            conversation = get_object_or_404(
+                accessible_conversations.select_for_update().select_related(
+                    "buyer", "listing__seller", "listing__course"
+                ),
+                pk=pk,
+            )
+            is_seller = conversation.listing.seller_id == request.user.id
+            recipient = conversation.buyer if is_seller else conversation.listing.seller
+            form = MessageForm(
+                request.POST,
+                conversation=conversation,
+                sender=request.user,
+                recipient=recipient,
+            )
+            if form.is_valid():
+                form.save()
+                messages.success(request, "Your message has been sent.")
+                return redirect("marketplace:conversation_detail", pk=conversation.pk)
+    else:
+        form = MessageForm(
+            conversation=conversation,
+            sender=request.user,
+            recipient=recipient,
+        )
+
+    conversation_messages = conversation.messages.select_related("sender", "recipient")
+    if request.method == "GET":
+        conversation_messages.filter(recipient=request.user, is_read=False).update(is_read=True)
+
+    return render(
+        request,
+        "marketplace/message_thread.html",
+        {
+            "listing": conversation.listing,
+            "conversation": conversation,
+            "conversation_messages": conversation_messages,
+            "form": form,
+            "is_seller": is_seller,
+            "other_party": recipient,
         },
     )
 
@@ -244,11 +300,9 @@ def listing_detail(request, pk):
     listing = get_object_or_404(Listing.objects.select_related("course", "seller"), pk=pk)
     is_owner = listing.seller_id == request.user.id
     is_wishlisted = WishlistEntry.objects.filter(user=request.user, listing=listing).exists()
-    first_message = Message.objects.filter(listing=listing).first()
-    buyer_id = _conversation_buyer_id(listing, first_message)
+    has_conversation = Conversation.objects.filter(listing=listing, buyer=request.user).exists()
     can_message = not is_owner and (
-        buyer_id == request.user.id
-        or (buyer_id is None and listing.status == Listing.Status.AVAILABLE)
+        has_conversation or listing.status == Listing.Status.AVAILABLE
     )
     if not is_owner and listing.status != Listing.Status.AVAILABLE and not is_wishlisted:
         raise PermissionDenied
@@ -259,6 +313,7 @@ def listing_detail(request, pk):
             "listing": listing,
             "is_owner": is_owner,
             "is_wishlisted": is_wishlisted,
+            "has_conversation": has_conversation,
             "can_message": can_message,
             "status_form": ListingStatusForm(listing=listing),
         },

@@ -46,9 +46,10 @@ class MessageForm(forms.ModelForm):
         widget=forms.Textarea(attrs={"rows": 4}),
     )
 
-    def __init__(self, *args, listing, sender, recipient, **kwargs):
+    def __init__(self, *args, conversation, sender, recipient, **kwargs):
         super().__init__(*args, **kwargs)
-        self.instance.listing = listing
+        self.instance.conversation = conversation
+        self.instance.listing = conversation.listing
         self.instance.sender = sender
         self.instance.recipient = recipient
 
