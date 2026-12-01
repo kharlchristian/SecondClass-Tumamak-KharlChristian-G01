@@ -4,7 +4,9 @@ import sys
 
 
 def main():
-    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+    if "DJANGO_SETTINGS_MODULE" not in os.environ:
+        settings_module = "config.test_settings" if sys.argv[1:2] == ["test"] else "config.settings"
+        os.environ["DJANGO_SETTINGS_MODULE"] = settings_module
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
