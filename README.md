@@ -86,11 +86,11 @@ Apply the new marketplace migrations with `python manage.py migrate` as part of 
 
 ## In-app messaging
 
-- Students can start a conversation with the seller from an available textbook listing and exchange messages in a listing-specific thread.
-- The seller can reply after the buyer starts the conversation. Only that first buyer and the seller can view or add to the thread.
-- Opening a thread marks incoming messages as read. Conversations appear in the signed-in student's Messages inbox.
+- Students can start a private conversation with the seller from an available textbook listing. Every interested buyer gets a separate thread for that listing.
+- The Messages inbox shows each conversation's listing and participant account. Sellers can open each buyer's thread separately; buyers can only access their own conversations.
+- Both participants can reply. Opening a thread marks incoming messages as read.
 - Message text cannot be blank or whitespace-only. Listings with messages cannot be permanently deleted, preserving their conversation history.
-- Apply migrations with `python manage.py migrate` to create the message table.
+- Existing messages are assigned to their matching buyer-specific conversation when migrations are applied with `python manage.py migrate`.
 
 ## Tests
 

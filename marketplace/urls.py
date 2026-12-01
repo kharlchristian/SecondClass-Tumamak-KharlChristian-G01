@@ -19,6 +19,7 @@ urlpatterns = [
     path("marketplace/alerts/<int:pk>/read/", views.listing_alert_mark_read, name="listing_alert_mark_read"),
     path("marketplace/messages/", views.message_inbox, name="message_inbox"),
     path("marketplace/listings/<int:pk>/messages/", views.message_thread, name="message_thread"),
+    path("marketplace/conversations/<int:pk>/", views.conversation_detail, name="conversation_detail"),
     path("marketplace/mine/", views.my_listings, name="my_listings"),
     path("marketplace/listings/new/", views.listing_create, name="listing_create"),
     path("marketplace/listings/<int:pk>/", views.listing_detail, name="listing_detail"),
