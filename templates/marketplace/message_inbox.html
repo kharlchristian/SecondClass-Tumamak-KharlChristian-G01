@@ -4,15 +4,40 @@
 <section class="welcome">
   <p class="eyebrow">Buyer and seller conversations</p>
   <h1>Messages</h1>
-  <p class="muted">Conversations are organized by textbook listing.</p>
+  <p class="muted">Each listing and buyer has a separate private conversation.</p>
 </section>
-{% if listings %}
-  <section class="listing-grid" aria-label="Your conversations">
-    {% for listing in listings %}
-      <article class="listing-card">
-        <h2><a href="{% url 'marketplace:message_thread' listing.pk %}">{{ listing.title }}</a></h2>
-        <p class="muted">{{ listing.course.course_code }} · {{ listing.course.course_name }}</p>
-        <p class="muted">Seller: {{ listing.seller.full_name|default:listing.seller.username }}</p>
+{% if conversations %}
+  <section class="conversation-list" aria-label="Your conversations">
+    {% for conversation in conversations %}
+      <article class="conversation-card{% if conversation.unread_count %} conversation-card-unread{% endif %}">
+        <a class="conversation-card-main" href="{% url 'marketplace:conversation_detail' conversation.pk %}">
+          <div class="conversation-card-heading">
+            <div>
+              <p class="eyebrow">{{ conversation.listing.course.course_code }}</p>
+              <h2>{{ conversation.listing.title }}</h2>
+            </div>
+            {% if conversation.unread_count %}
+              <span class="unread-badge">{{ conversation.unread_count }} new</span>
+            {% endif %}
+          </div>
+          <p class="conversation-participant">
+            {% if conversation.listing.seller_id == user.id %}
+              <span>Buyer</span>
+              <strong>{{ conversation.buyer.full_name|default:conversation.buyer.username }}
+                <span class="muted">(@{{ conversation.buyer.username }})</span>
+              </strong>
+            {% else %}
+              <span>Seller</span>
+              <strong>{{ conversation.listing.seller.full_name|default:conversation.listing.seller.username }}
+                <span class="muted">(@{{ conversation.listing.seller.username }})</span>
+              </strong>
+            {% endif %}
+          </p>
+          <p class="muted">{{ conversation.listing.course.course_name }}</p>
+        </a>
+        <time class="conversation-time" datetime="{{ conversation.last_message_at|date:'c' }}">
+          {{ conversation.last_message_at|date:"M j, Y, g:i a" }}
+        </time>
       </article>
     {% endfor %}
   </section>
