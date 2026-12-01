@@ -1,7 +1,12 @@
 from django import forms
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.db import transaction
 
 from .models import Course, Listing, Message
+
+
+User = get_user_model()
 
 
 class CourseForm(forms.ModelForm):
@@ -35,8 +40,11 @@ class ListingForm(forms.ModelForm):
         listing = super().save(commit=False)
         listing.seller = self.seller
         if commit:
-            listing.full_clean()
-            listing.save()
+            with transaction.atomic():
+                self.seller = User.objects.select_for_update().get(pk=self.seller.pk)
+                listing.seller = self.seller
+                listing.full_clean()
+                listing.save()
         return listing
 
 
