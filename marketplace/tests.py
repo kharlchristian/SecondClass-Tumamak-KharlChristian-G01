@@ -227,8 +227,17 @@ class ListingWorkflowTests(TestCase):
     def test_listing_form_rejects_nonpositive_price_and_missing_required_details(self):
         self.client.force_login(self.seller)
 
-        for data in (
+        price_response = self.client.post(
+            reverse("marketplace:listing_create"),
             self.listing_data(price="0"),
+        )
+        self.assertEqual(price_response.status_code, 200)
+        self.assertEqual(
+            price_response.context["form"].errors["price"],
+            ["Price must be greater than zero."],
+        )
+
+        for data in (
             self.listing_data(edition=""),
             self.listing_data(condition=""),
             self.listing_data(title="   "),
