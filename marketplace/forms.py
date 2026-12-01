@@ -36,6 +36,12 @@ class ListingForm(forms.ModelForm):
             "photo_url": forms.URLInput(attrs={"autocomplete": "url"}),
         }
 
+    def clean_price(self):
+        price = self.cleaned_data["price"]
+        if price <= 0:
+            raise ValidationError("Price must be greater than zero.")
+        return price
+
     def save(self, commit=True):
         listing = super().save(commit=False)
         listing.seller = self.seller
