@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Messages about {{ listing.title }} · SecondClass{% endblock %}
+{% block content %}
+<section class="welcome">
+  <p class="eyebrow">Conversation about a textbook</p>
+  <h1>{{ listing.title }}</h1>
+  <p class="muted">{{ listing.course.course_code }} · {{ listing.course.course_name }}</p>
+  <a class="text-link" href="{% url 'marketplace:message_inbox' %}">Back to messages</a>
+</section>
+<section class="panel" aria-label="Conversation">
+  {% if conversation_messages %}
+    <ol>
+      {% for message in conversation_messages %}
+        <li>
+          <p><strong>{{ message.sender.full_name|default:message.sender.username }}</strong>
+            <time datetime="{{ message.sent_at|date:'c' }}">{{ message.sent_at|date:"M j, Y, g:i a" }}</time>
+          </p>
+          <p>{{ message.message_text|linebreaksbr }}</p>
+        </li>
+      {% endfor %}
+    </ol>
+  {% elif is_seller %}
+    <p class="muted">No buyer has started a conversation about this listing yet.</p>
+  {% else %}
+    <p class="muted">Send a message to start a conversation with the seller.</p>
+  {% endif %}
+
+  {% if form %}
+    <form method="post">
+      {% csrf_token %}
+      <div class="field">
+        {{ form.message_text.label_tag }}
+        {{ form.message_text }}
+        {% for error in form.message_text.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+      </div>
+      {% for error in form.non_field_errors %}<div class="form-errors">{{ error }}</div>{% endfor %}
+      <button class="button button-primary" type="submit">Send message</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}
