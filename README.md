@@ -100,13 +100,13 @@ Apply the new marketplace migrations with `python manage.py migrate` as part of 
 
 ## Tests
 
-Run the account and marketplace tests using the test-only settings module:
+Run the account and marketplace test suite:
 
 ```powershell
-python manage.py test accounts marketplace --settings=config.test_settings
+python manage.py test
 ```
 
-The test settings use an in-memory SQLite database only for automated tests; normal application settings always use PostgreSQL.
+When `DJANGO_SETTINGS_MODULE` is not explicitly set, `manage.py test` selects the test-only settings and uses an in-memory SQLite database. Normal application commands use PostgreSQL through `config.settings`.
 
 If PostgreSQL is not available for a local preview, you can use a temporary SQLite database with the test-only settings. This is only for previewing and is not the application's PostgreSQL setup:
 
