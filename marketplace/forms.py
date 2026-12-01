@@ -115,3 +115,10 @@ class ListingFilterForm(forms.Form):
         if minimum is not None and maximum is not None and minimum > maximum:
             raise ValidationError("Minimum price cannot be greater than maximum price.")
         return cleaned_data
+
+
+class ActivitySummaryForm(forms.Form):
+    group_by = forms.ChoiceField(
+        choices=(("course", "Course"), ("subject", "Subject")),
+        initial="course",
+    )

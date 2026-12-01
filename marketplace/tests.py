@@ -84,6 +84,123 @@ class ListingWorkflowTests(TestCase):
         self.assertContains(self.client.get(reverse("marketplace:listing_catalog")), listing.title)
         self.assertContains(self.client.get(reverse("marketplace:my_listings")), listing.title)
 
+    def test_seller_dashboard_summarizes_only_own_active_reserved_and_sold_listings(self):
+        self.create_listing(title="Available book")
+        self.create_listing(title="Reserved book", status=Listing.Status.RESERVED)
+        self.create_listing(title="Sold book", status=Listing.Status.SOLD)
+        self.create_listing(title="Removed book", status=Listing.Status.REMOVED)
+        self.create_listing(title="Another seller's book", seller=self.other_student)
+        self.client.force_login(self.seller)
+
+        response = self.client.get(reverse("marketplace:seller_dashboard"))
+
+        self.assertEqual(
+            response.context["listing_counts"],
+            {"available": 1, "reserved": 1, "sold": 1},
+        )
+        self.assertContains(response, "Available")
+        self.assertContains(response, "Reserved")
+        self.assertContains(response, "Sold")
+
+    def test_seller_dashboard_requires_student_role_and_authentication(self):
+        dashboard_url = reverse("marketplace:seller_dashboard")
+        report_url = reverse("marketplace:activity_summary")
+        self.assertRedirects(
+            self.client.get(dashboard_url),
+            f"{reverse('accounts:login')}?next={dashboard_url}",
+        )
+        self.assertRedirects(
+            self.client.get(report_url),
+            f"{reverse('accounts:login')}?next={report_url}",
+        )
+
+        self.client.force_login(self.admin)
+        self.assertRedirects(
+            self.client.get(dashboard_url),
+            reverse("accounts:admin_dashboard"),
+        )
+        self.assertEqual(self.client.get(report_url).status_code, 200)
+
+    def test_activity_report_groups_seller_listings_by_course_or_subject(self):
+        related_course = Course.objects.create(
+            course_code="CSIT328",
+            course_name="Business Analytics",
+            subject="Information Systems",
+        )
+        self.create_listing(title="Course one listing")
+        self.create_listing(
+            title="Course two listing",
+            course=related_course,
+            status=Listing.Status.RESERVED,
+        )
+        self.create_listing(
+            title="Other seller listing",
+            seller=self.other_student,
+            course=self.other_course,
+            status=Listing.Status.SOLD,
+        )
+        self.client.force_login(self.seller)
+        report_url = reverse("marketplace:activity_summary")
+
+        course_response = self.client.get(report_url)
+        self.assertEqual(course_response.context["group_by"], "course")
+        self.assertEqual(len(course_response.context["summary_rows"]), 2)
+        self.assertEqual(
+            sum(row["listing_count"] for row in course_response.context["summary_rows"]),
+            2,
+        )
+        first_course = course_response.context["summary_rows"][0]
+        self.assertEqual(first_course["label"], "CSIT327 - Information Management 2")
+        self.assertEqual(first_course["listing_count"], 1)
+        self.assertNotContains(course_response, "Other seller listing")
+
+        subject_response = self.client.get(report_url, {"group_by": "subject"})
+        self.assertEqual(len(subject_response.context["summary_rows"]), 1)
+        subject_summary = subject_response.context["summary_rows"][0]
+        self.assertEqual(subject_summary["label"], "Information Systems")
+        self.assertEqual(subject_summary["listing_count"], 2)
+        self.assertEqual(subject_summary["available_count"], 1)
+        self.assertEqual(subject_summary["reserved_count"], 1)
+        self.assertEqual(subject_summary["sold_count"], 0)
+
+    def test_activity_report_groups_courses_without_subject_under_a_clear_label(self):
+        course_without_subject = Course.objects.create(
+            course_code="CSIT329",
+            course_name="Special Topics",
+            subject="",
+        )
+        self.create_listing(course=course_without_subject)
+        self.client.force_login(self.seller)
+
+        response = self.client.get(
+            reverse("marketplace:activity_summary"),
+            {"group_by": "subject"},
+        )
+
+        self.assertEqual(response.context["summary_rows"][0]["label"], "Unspecified subject")
+        self.assertEqual(response.context["summary_rows"][0]["listing_count"], 1)
+
+    def test_admin_activity_report_includes_all_sellers_and_invalid_group_is_reported(self):
+        self.create_listing(title="Seller one listing")
+        self.create_listing(
+            title="Seller two listing",
+            seller=self.other_student,
+            course=self.other_course,
+            status=Listing.Status.SOLD,
+        )
+        self.create_listing(title="Removed listing", status=Listing.Status.REMOVED)
+        self.client.force_login(self.admin)
+        report_url = reverse("marketplace:activity_summary")
+
+        response = self.client.get(report_url, {"group_by": "course"})
+        self.assertTrue(response.context["is_admin"])
+        self.assertEqual(sum(row["listing_count"] for row in response.context["summary_rows"]), 3)
+        self.assertEqual(sum(row["removed_count"] for row in response.context["summary_rows"]), 1)
+
+        invalid_response = self.client.get(report_url, {"group_by": "seller"})
+        self.assertEqual(invalid_response.context["summary_rows"], [])
+        self.assertContains(invalid_response, "Select a valid choice")
+
     def test_placeholder_courses_are_available_as_listing_options(self):
         expected_courses = {
             "CSIT321": "Applications Development and Emerging Technologies",

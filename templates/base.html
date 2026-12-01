@@ -16,6 +16,8 @@
         {% if user.role == "STUDENT" %}
           <a href="{% url 'marketplace:listing_catalog' %}">Marketplace</a>
           <a href="{% url 'marketplace:my_listings' %}">My listings</a>
+          <a href="{% url 'marketplace:seller_dashboard' %}">Seller summary</a>
+          <a href="{% url 'marketplace:activity_summary' %}">Activity report</a>
           <a href="{% url 'marketplace:wishlist' %}">Wishlist</a>
           <a href="{% url 'marketplace:listing_alerts' %}">Alerts</a>
           <a href="{% url 'marketplace:message_inbox' %}">Messages</a>
@@ -23,6 +25,7 @@
           <a href="{% url 'marketplace:admin_panel' %}">Admin panel</a>
           <a href="{% url 'marketplace:listing_moderation' %}">Listing moderation</a>
           <a href="{% url 'marketplace:course_list' %}">Course options</a>
+          <a href="{% url 'marketplace:activity_summary' %}">Activity report</a>
         {% endif %}
         <a href="{% url 'accounts:profile' %}">My profile</a>
         <form class="inline-form" action="{% url 'accounts:logout' %}" method="post">

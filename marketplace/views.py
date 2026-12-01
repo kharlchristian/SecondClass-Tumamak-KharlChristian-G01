@@ -10,7 +10,14 @@ from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from .forms import CourseForm, ListingFilterForm, ListingForm, ListingStatusForm, MessageForm
+from .forms import (
+    ActivitySummaryForm,
+    CourseForm,
+    ListingFilterForm,
+    ListingForm,
+    ListingStatusForm,
+    MessageForm,
+)
 from .models import Conversation, Course, Listing, ListingAlert, Message, WishlistEntry
 
 
@@ -136,6 +143,102 @@ def _notify_wishlist_users(listing):
 def my_listings(request):
     listings = Listing.objects.filter(seller=request.user).select_related("course")
     return render(request, "marketplace/my_listings.html", {"listings": listings})
+
+
+def _seller_listing_counts(listings):
+    return listings.aggregate(
+        available=Count("pk", filter=Q(status=Listing.Status.AVAILABLE)),
+        reserved=Count("pk", filter=Q(status=Listing.Status.RESERVED)),
+        sold=Count("pk", filter=Q(status=Listing.Status.SOLD)),
+    )
+
+
+@student_required
+def seller_dashboard(request):
+    listings = Listing.objects.filter(seller=request.user)
+    return render(
+        request,
+        "marketplace/seller_dashboard.html",
+        {"listing_counts": _seller_listing_counts(listings)},
+    )
+
+
+def _activity_summary_rows(listings, group_by):
+    counts = {
+        "listing_count": Count("pk"),
+        "available_count": Count("pk", filter=Q(status=Listing.Status.AVAILABLE)),
+        "reserved_count": Count("pk", filter=Q(status=Listing.Status.RESERVED)),
+        "sold_count": Count("pk", filter=Q(status=Listing.Status.SOLD)),
+        "removed_count": Count("pk", filter=Q(status=Listing.Status.REMOVED)),
+    }
+
+    if group_by == "course":
+        grouped_rows = (
+            listings.order_by()
+            .values("course__course_code", "course__course_name")
+            .annotate(**counts)
+            .order_by("course__course_code")
+        )
+        return [
+            {
+                "label": f"{row['course__course_code']} - {row['course__course_name']}",
+                "listing_count": row["listing_count"],
+                "available_count": row["available_count"],
+                "reserved_count": row["reserved_count"],
+                "sold_count": row["sold_count"],
+                "removed_count": row["removed_count"],
+            }
+            for row in grouped_rows
+        ]
+
+    grouped_rows = (
+        listings.order_by()
+        .values("course__subject")
+        .annotate(**counts)
+        .order_by("course__subject")
+    )
+    return [
+        {
+            "label": row["course__subject"] or "Unspecified subject",
+            "listing_count": row["listing_count"],
+            "available_count": row["available_count"],
+            "reserved_count": row["reserved_count"],
+            "sold_count": row["sold_count"],
+            "removed_count": row["removed_count"],
+        }
+        for row in grouped_rows
+    ]
+
+
+@login_required
+def activity_summary(request):
+    if request.user.role == User.Role.STUDENT:
+        listings = Listing.objects.filter(seller=request.user)
+        is_admin = False
+    elif request.user.role == User.Role.ADMIN:
+        listings = Listing.objects.all()
+        is_admin = True
+    else:
+        raise PermissionDenied
+
+    if "group_by" in request.GET:
+        grouping_form = ActivitySummaryForm(request.GET)
+        group_by = grouping_form.cleaned_data["group_by"] if grouping_form.is_valid() else None
+    else:
+        grouping_form = ActivitySummaryForm(initial={"group_by": "course"})
+        group_by = "course"
+
+    summary_rows = _activity_summary_rows(listings, group_by) if group_by else []
+    return render(
+        request,
+        "marketplace/activity_summary.html",
+        {
+            "grouping_form": grouping_form,
+            "group_by": group_by,
+            "summary_rows": summary_rows,
+            "is_admin": is_admin,
+        },
+    )
 
 
 @student_required
