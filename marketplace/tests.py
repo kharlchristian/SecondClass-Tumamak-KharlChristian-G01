@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Course, Listing, ListingAlert, Message, WishlistEntry
+from .models import Conversation, Course, Listing, ListingAlert, Message, WishlistEntry
 
 
 User = get_user_model()
@@ -223,15 +223,17 @@ class ListingWorkflowTests(TestCase):
         listing = self.create_listing()
         buyer = self.other_student
         self.client.force_login(buyer)
-        thread_url = reverse("marketplace:message_thread", args=[listing.pk])
+        start_url = reverse("marketplace:message_thread", args=[listing.pk])
 
         self.assertContains(
             self.client.get(reverse("marketplace:listing_detail", args=[listing.pk])),
             "Message seller",
         )
-        response = self.client.post(thread_url, {"message_text": "Is this book still available?"})
+        response = self.client.post(start_url, {"message_text": "Is this book still available?"})
+        conversation = Conversation.objects.get(listing=listing, buyer=buyer)
+        thread_url = reverse("marketplace:conversation_detail", args=[conversation.pk])
         self.assertRedirects(response, thread_url)
-        first_message = Message.objects.get(listing=listing)
+        first_message = Message.objects.get(conversation=conversation)
         self.assertEqual(first_message.sender, buyer)
         self.assertEqual(first_message.recipient, self.seller)
         self.assertFalse(first_message.is_read)
@@ -242,7 +244,10 @@ class ListingWorkflowTests(TestCase):
         self.assertEqual(Message.objects.filter(listing=listing).count(), 1)
 
         self.client.force_login(self.seller)
-        self.assertContains(self.client.get(reverse("marketplace:message_inbox")), listing.title)
+        inbox_response = self.client.get(reverse("marketplace:message_inbox"))
+        self.assertContains(inbox_response, listing.title)
+        self.assertContains(inbox_response, "@buyer")
+        self.assertContains(inbox_response, "1 new")
         response = self.client.get(thread_url)
         self.assertContains(response, "Is this book still available?")
         first_message.refresh_from_db()
@@ -261,7 +266,7 @@ class ListingWorkflowTests(TestCase):
         reply.refresh_from_db()
         self.assertTrue(reply.is_read)
 
-    def test_only_first_buyer_can_access_conversation_and_listing_is_retained(self):
+    def test_buyers_have_separate_private_threads_and_seller_sees_each_account(self):
         listing = self.create_listing()
         second_buyer = User.objects.create_user(
             email="second-buyer@example.com",
@@ -269,26 +274,68 @@ class ListingWorkflowTests(TestCase):
             password="Uncommon-book-password-384!",
             full_name="Second Buyer",
         )
-        thread_url = reverse("marketplace:message_thread", args=[listing.pk])
+        third_buyer = User.objects.create_user(
+            email="third-buyer@example.com",
+            username="third-buyer",
+            password="Uncommon-book-password-384!",
+            full_name="Third Buyer",
+        )
+        start_url = reverse("marketplace:message_thread", args=[listing.pk])
 
         self.client.force_login(self.other_student)
-        self.client.post(thread_url, {"message_text": "I am interested."})
+        self.client.post(start_url, {"message_text": "Buyer one is interested."})
+        first_conversation = Conversation.objects.get(listing=listing, buyer=self.other_student)
 
         self.client.force_login(second_buyer)
-        self.assertEqual(self.client.get(thread_url).status_code, 403)
+        self.client.post(start_url, {"message_text": "Buyer two is interested."})
+        second_conversation = Conversation.objects.get(listing=listing, buyer=second_buyer)
+        self.assertNotEqual(first_conversation.pk, second_conversation.pk)
+
+        first_thread = reverse("marketplace:conversation_detail", args=[first_conversation.pk])
+        second_thread = reverse("marketplace:conversation_detail", args=[second_conversation.pk])
+        self.assertEqual(self.client.get(first_thread).status_code, 404)
+
+        self.client.force_login(self.other_student)
+        first_response = self.client.get(first_thread)
+        self.assertContains(first_response, "Buyer one is interested.")
+        self.assertNotContains(first_response, "Buyer two is interested.")
+        self.assertEqual(self.client.get(second_thread).status_code, 404)
+
+        other_listing = self.create_listing(seller=second_buyer, title="Another textbook")
+        self.client.force_login(third_buyer)
+        self.client.post(
+            reverse("marketplace:message_thread", args=[other_listing.pk]),
+            {"message_text": "I am interested in another book."},
+        )
+        other_conversation = Conversation.objects.get(listing=other_listing, buyer=third_buyer)
+        self.client.force_login(self.seller)
         self.assertEqual(
-            self.client.post(thread_url, {"message_text": "I want this book."}).status_code,
-            403,
+            self.client.get(
+                reverse("marketplace:conversation_detail", args=[other_conversation.pk])
+            ).status_code,
+            404,
         )
 
         self.client.force_login(self.seller)
+        inbox_response = self.client.get(reverse("marketplace:message_inbox"))
+        self.assertContains(inbox_response, "buyer")
+        self.assertContains(inbox_response, "second-buyer")
+        self.assertEqual(inbox_response.content.decode().count(listing.title), 2)
+
+        first_seller_thread = self.client.get(first_thread)
+        self.assertContains(first_seller_thread, "Buyer one is interested.")
+        self.assertNotContains(first_seller_thread, "Buyer two is interested.")
+        second_seller_thread = self.client.get(second_thread)
+        self.assertContains(second_seller_thread, "Buyer two is interested.")
+        self.assertNotContains(second_seller_thread, "Buyer one is interested.")
+
         response = self.client.post(
             reverse("marketplace:listing_delete", args=[listing.pk]),
             follow=True,
         )
         self.assertContains(response, "cannot be deleted because it has messages")
         self.assertTrue(Listing.objects.filter(pk=listing.pk).exists())
-        self.assertEqual(Message.objects.filter(listing=listing).count(), 1)
+        self.assertEqual(Message.objects.filter(listing=listing).count(), 2)
 
     def test_messaging_requires_student_role_and_authentication(self):
         listing = self.create_listing()
@@ -301,6 +348,16 @@ class ListingWorkflowTests(TestCase):
         self.client.force_login(self.admin)
         self.assertRedirects(self.client.get(inbox_url), reverse("accounts:admin_dashboard"))
         self.assertRedirects(self.client.get(thread_url), reverse("accounts:admin_dashboard"))
+
+        self.client.force_login(self.other_student)
+        self.client.post(thread_url, {"message_text": "Can you tell me more about this book?"})
+        conversation = Conversation.objects.get(listing=listing, buyer=self.other_student)
+        conversation_url = reverse("marketplace:conversation_detail", args=[conversation.pk])
+        self.client.force_login(self.admin)
+        self.assertRedirects(
+            self.client.get(conversation_url),
+            reverse("accounts:admin_dashboard"),
+        )
 
     def test_admin_can_remove_listing_but_students_cannot_open_moderation(self):
         listing = self.create_listing()

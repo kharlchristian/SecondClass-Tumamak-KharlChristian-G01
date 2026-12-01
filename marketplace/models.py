@@ -149,7 +149,40 @@ class ListingAlert(models.Model):
         return f"Alert for {self.user}: {self.listing}"
 
 
+class Conversation(models.Model):
+    listing = models.ForeignKey(
+        Listing,
+        on_delete=models.PROTECT,
+        related_name="conversations",
+    )
+    buyer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="marketplace_conversations",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=("listing", "buyer"), name="unique_listing_conversation"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.listing_id and self.buyer_id == self.listing.seller_id:
+            raise ValidationError({"buyer": "A listing's seller cannot start a conversation with themself."})
+
+    def __str__(self):
+        return f"Conversation about {self.listing} with {self.buyer}"
+
+
 class Message(models.Model):
+    conversation = models.ForeignKey(
+        Conversation,
+        on_delete=models.PROTECT,
+        related_name="messages",
+    )
     listing = models.ForeignKey(
         Listing,
         on_delete=models.PROTECT,
@@ -188,31 +221,22 @@ class Message(models.Model):
         if self.message_text and not self.message_text.strip():
             errors["message_text"] = "Message text cannot contain only spaces."
 
-        if self.listing_id and self.sender_id and self.recipient_id:
+        conversation = self._state.fields_cache.get("conversation")
+        if conversation is None and self.conversation_id:
+            conversation = self.conversation
+
+        if conversation is not None:
+            if conversation.listing_id != self.listing_id:
+                errors["listing"] = "The message listing must match its conversation."
+
+        if conversation is not None and self.listing_id and self.sender_id and self.recipient_id:
             if self.sender_id == self.recipient_id:
                 errors["recipient"] = "You cannot send a message to yourself."
-            elif self.sender_id != self.listing.seller_id and self.recipient_id != self.listing.seller_id:
-                errors["recipient"] = "Messages must be exchanged with the listing's seller."
-            else:
-                first_message = (
-                    type(self).objects.filter(listing_id=self.listing_id)
-                    .exclude(pk=self.pk)
-                    .order_by("sent_at", "pk")
-                    .first()
-                )
-                if first_message is None:
-                    if self.sender_id == self.listing.seller_id:
-                        errors["sender"] = "The seller can reply after a buyer starts the conversation."
-                else:
-                    buyer_id = (
-                        first_message.sender_id
-                        if first_message.sender_id != self.listing.seller_id
-                        else first_message.recipient_id
-                    )
-                    if self.sender_id != self.listing.seller_id and self.sender_id != buyer_id:
-                        errors["sender"] = "Only the buyer who started this conversation may message the seller."
-                    elif self.sender_id == self.listing.seller_id and self.recipient_id != buyer_id:
-                        errors["recipient"] = "Messages must stay with the buyer who started this conversation."
+            elif {self.sender_id, self.recipient_id} != {
+                conversation.listing.seller_id,
+                conversation.buyer_id,
+            }:
+                errors["recipient"] = "Messages must be exchanged between this buyer and the listing's seller."
 
         if errors:
             raise ValidationError(errors)
