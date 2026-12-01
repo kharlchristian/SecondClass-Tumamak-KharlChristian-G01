@@ -5,13 +5,13 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Max, Q
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from .forms import CourseForm, ListingFilterForm, ListingForm, ListingStatusForm
-from .models import Course, Listing, ListingAlert, WishlistEntry
+from .forms import CourseForm, ListingFilterForm, ListingForm, ListingStatusForm, MessageForm
+from .models import Course, Listing, ListingAlert, Message, WishlistEntry
 
 
 User = get_user_model()
@@ -139,6 +139,97 @@ def my_listings(request):
 
 
 @student_required
+def message_inbox(request):
+    listing_ids = Message.objects.filter(
+        Q(sender=request.user) | Q(recipient=request.user)
+    ).values_list("listing_id", flat=True).distinct()
+    listings = Listing.objects.filter(pk__in=listing_ids).select_related(
+        "course", "seller"
+    ).annotate(last_message_at=Max("messages__sent_at")).order_by("-last_message_at", "-pk")
+    return render(request, "marketplace/message_inbox.html", {"listings": listings})
+
+
+def _conversation_buyer_id(listing, first_message):
+    if first_message is None:
+        return None
+    if first_message.sender_id != listing.seller_id:
+        return first_message.sender_id
+    return first_message.recipient_id
+
+
+@student_required
+def message_thread(request, pk):
+    listing = get_object_or_404(Listing.objects.select_related("seller", "course"), pk=pk)
+
+    if request.method == "POST":
+        with transaction.atomic():
+            listing = get_object_or_404(
+                Listing.objects.select_for_update().select_related("seller"),
+                pk=pk,
+            )
+            first_message = Message.objects.filter(listing=listing).first()
+            buyer_id = _conversation_buyer_id(listing, first_message)
+
+            if request.user.id == listing.seller_id:
+                if buyer_id is None:
+                    raise PermissionDenied
+                recipient = get_object_or_404(User, pk=buyer_id)
+            else:
+                if buyer_id is not None and buyer_id != request.user.id:
+                    raise PermissionDenied
+                if buyer_id is None and listing.status != Listing.Status.AVAILABLE:
+                    raise PermissionDenied
+                recipient = listing.seller
+
+            form = MessageForm(
+                request.POST,
+                listing=listing,
+                sender=request.user,
+                recipient=recipient,
+            )
+            if form.is_valid():
+                form.save()
+                messages.success(request, "Your message has been sent.")
+                return redirect("marketplace:message_thread", pk=listing.pk)
+    else:
+        first_message = Message.objects.filter(listing=listing).first()
+        buyer_id = _conversation_buyer_id(listing, first_message)
+        if request.user.id == listing.seller_id:
+            if buyer_id is None:
+                recipient = None
+            else:
+                recipient = get_object_or_404(User, pk=buyer_id)
+        else:
+            if buyer_id is not None and buyer_id != request.user.id:
+                raise PermissionDenied
+            if buyer_id is None and listing.status != Listing.Status.AVAILABLE:
+                raise PermissionDenied
+            recipient = listing.seller
+        form = (
+            MessageForm(listing=listing, sender=request.user, recipient=recipient)
+            if recipient is not None
+            else None
+        )
+
+    conversation_messages = Message.objects.filter(listing=listing).select_related(
+        "sender", "recipient"
+    )
+    if request.method == "GET":
+        conversation_messages.filter(recipient=request.user, is_read=False).update(is_read=True)
+
+    return render(
+        request,
+        "marketplace/message_thread.html",
+        {
+            "listing": listing,
+            "conversation_messages": conversation_messages,
+            "form": form,
+            "is_seller": request.user.id == listing.seller_id,
+        },
+    )
+
+
+@student_required
 def listing_create(request):
     form = ListingForm(request.POST or None, seller=request.user)
     if request.method == "POST" and form.is_valid():
@@ -153,6 +244,12 @@ def listing_detail(request, pk):
     listing = get_object_or_404(Listing.objects.select_related("course", "seller"), pk=pk)
     is_owner = listing.seller_id == request.user.id
     is_wishlisted = WishlistEntry.objects.filter(user=request.user, listing=listing).exists()
+    first_message = Message.objects.filter(listing=listing).first()
+    buyer_id = _conversation_buyer_id(listing, first_message)
+    can_message = not is_owner and (
+        buyer_id == request.user.id
+        or (buyer_id is None and listing.status == Listing.Status.AVAILABLE)
+    )
     if not is_owner and listing.status != Listing.Status.AVAILABLE and not is_wishlisted:
         raise PermissionDenied
     return render(
@@ -162,6 +259,7 @@ def listing_detail(request, pk):
             "listing": listing,
             "is_owner": is_owner,
             "is_wishlisted": is_wishlisted,
+            "can_message": can_message,
             "status_form": ListingStatusForm(listing=listing),
         },
     )
@@ -182,7 +280,11 @@ def listing_update(request, pk):
 def listing_delete(request, pk):
     listing = get_object_or_404(Listing, pk=pk, seller=request.user)
     if request.method == "POST":
-        listing.delete()
+        try:
+            listing.delete()
+        except ProtectedError:
+            messages.error(request, "This listing cannot be deleted because it has messages.")
+            return redirect("marketplace:listing_detail", pk=listing.pk)
         messages.success(request, "Your textbook listing has been deleted.")
         return redirect("marketplace:my_listings")
     return render(request, "marketplace/listing_confirm_delete.html", {"listing": listing})

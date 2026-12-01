@@ -25,6 +25,9 @@
       <button class="button button-primary" type="submit">Add to wishlist</button>
     </form>
   {% endif %}
+  {% if can_message %}
+    <a class="button button-primary" href="{% url 'marketplace:message_thread' listing.pk %}">Message seller</a>
+  {% endif %}
   {% if is_owner %}
     <div class="listing-actions">
       <a class="button button-primary" href="{% url 'marketplace:listing_update' listing.pk %}">Edit listing</a>

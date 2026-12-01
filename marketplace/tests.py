@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Course, Listing, ListingAlert, WishlistEntry
+from .models import Course, Listing, ListingAlert, Message, WishlistEntry
 
 
 User = get_user_model()
@@ -218,6 +218,89 @@ class ListingWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "at most 20")
         self.assertEqual(Listing.objects.count(), 20)
+
+    def test_buyer_and_seller_can_exchange_listing_messages(self):
+        listing = self.create_listing()
+        buyer = self.other_student
+        self.client.force_login(buyer)
+        thread_url = reverse("marketplace:message_thread", args=[listing.pk])
+
+        self.assertContains(
+            self.client.get(reverse("marketplace:listing_detail", args=[listing.pk])),
+            "Message seller",
+        )
+        response = self.client.post(thread_url, {"message_text": "Is this book still available?"})
+        self.assertRedirects(response, thread_url)
+        first_message = Message.objects.get(listing=listing)
+        self.assertEqual(first_message.sender, buyer)
+        self.assertEqual(first_message.recipient, self.seller)
+        self.assertFalse(first_message.is_read)
+
+        response = self.client.post(thread_url, {"message_text": "   "})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Message text cannot contain only spaces.")
+        self.assertEqual(Message.objects.filter(listing=listing).count(), 1)
+
+        self.client.force_login(self.seller)
+        self.assertContains(self.client.get(reverse("marketplace:message_inbox")), listing.title)
+        response = self.client.get(thread_url)
+        self.assertContains(response, "Is this book still available?")
+        first_message.refresh_from_db()
+        self.assertTrue(first_message.is_read)
+
+        response = self.client.post(thread_url, {"message_text": "Yes, it is available."})
+        self.assertRedirects(response, thread_url)
+        reply = Message.objects.get(sender=self.seller, listing=listing)
+        self.assertEqual(reply.recipient, buyer)
+
+        listing.status = Listing.Status.SOLD
+        listing.save()
+        self.client.force_login(buyer)
+        response = self.client.get(thread_url)
+        self.assertContains(response, "Yes, it is available.")
+        reply.refresh_from_db()
+        self.assertTrue(reply.is_read)
+
+    def test_only_first_buyer_can_access_conversation_and_listing_is_retained(self):
+        listing = self.create_listing()
+        second_buyer = User.objects.create_user(
+            email="second-buyer@example.com",
+            username="second-buyer",
+            password="Uncommon-book-password-384!",
+            full_name="Second Buyer",
+        )
+        thread_url = reverse("marketplace:message_thread", args=[listing.pk])
+
+        self.client.force_login(self.other_student)
+        self.client.post(thread_url, {"message_text": "I am interested."})
+
+        self.client.force_login(second_buyer)
+        self.assertEqual(self.client.get(thread_url).status_code, 403)
+        self.assertEqual(
+            self.client.post(thread_url, {"message_text": "I want this book."}).status_code,
+            403,
+        )
+
+        self.client.force_login(self.seller)
+        response = self.client.post(
+            reverse("marketplace:listing_delete", args=[listing.pk]),
+            follow=True,
+        )
+        self.assertContains(response, "cannot be deleted because it has messages")
+        self.assertTrue(Listing.objects.filter(pk=listing.pk).exists())
+        self.assertEqual(Message.objects.filter(listing=listing).count(), 1)
+
+    def test_messaging_requires_student_role_and_authentication(self):
+        listing = self.create_listing()
+        inbox_url = reverse("marketplace:message_inbox")
+        thread_url = reverse("marketplace:message_thread", args=[listing.pk])
+
+        response = self.client.get(inbox_url)
+        self.assertRedirects(response, f"{reverse('accounts:login')}?next={inbox_url}")
+
+        self.client.force_login(self.admin)
+        self.assertRedirects(self.client.get(inbox_url), reverse("accounts:admin_dashboard"))
+        self.assertRedirects(self.client.get(thread_url), reverse("accounts:admin_dashboard"))
 
     def test_admin_can_remove_listing_but_students_cannot_open_moderation(self):
         listing = self.create_listing()

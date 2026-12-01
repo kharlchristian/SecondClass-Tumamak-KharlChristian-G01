@@ -2,7 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 
 
 course_code_validator = RegexValidator(
@@ -147,3 +147,75 @@ class ListingAlert(models.Model):
 
     def __str__(self):
         return f"Alert for {self.user}: {self.listing}"
+
+
+class Message(models.Model):
+    listing = models.ForeignKey(
+        Listing,
+        on_delete=models.PROTECT,
+        related_name="messages",
+    )
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="messages_sent",
+    )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="messages_received",
+    )
+    message_text = models.TextField()
+    sent_at = models.DateTimeField(auto_now_add=True)
+    is_read = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["sent_at", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(sender=F("recipient")),
+                name="message_participants_differ",
+            ),
+            models.CheckConstraint(
+                condition=Q(message_text__regex=r"\S"),
+                name="message_text_not_empty",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.message_text and not self.message_text.strip():
+            errors["message_text"] = "Message text cannot contain only spaces."
+
+        if self.listing_id and self.sender_id and self.recipient_id:
+            if self.sender_id == self.recipient_id:
+                errors["recipient"] = "You cannot send a message to yourself."
+            elif self.sender_id != self.listing.seller_id and self.recipient_id != self.listing.seller_id:
+                errors["recipient"] = "Messages must be exchanged with the listing's seller."
+            else:
+                first_message = (
+                    type(self).objects.filter(listing_id=self.listing_id)
+                    .exclude(pk=self.pk)
+                    .order_by("sent_at", "pk")
+                    .first()
+                )
+                if first_message is None:
+                    if self.sender_id == self.listing.seller_id:
+                        errors["sender"] = "The seller can reply after a buyer starts the conversation."
+                else:
+                    buyer_id = (
+                        first_message.sender_id
+                        if first_message.sender_id != self.listing.seller_id
+                        else first_message.recipient_id
+                    )
+                    if self.sender_id != self.listing.seller_id and self.sender_id != buyer_id:
+                        errors["sender"] = "Only the buyer who started this conversation may message the seller."
+                    elif self.sender_id == self.listing.seller_id and self.recipient_id != buyer_id:
+                        errors["recipient"] = "Messages must stay with the buyer who started this conversation."
+
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Message from {self.sender} about {self.listing}"
