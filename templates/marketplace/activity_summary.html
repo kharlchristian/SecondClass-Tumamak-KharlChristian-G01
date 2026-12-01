@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Activity summary · SecondClass{% endblock %}
+{% block content %}
+<section class="welcome">
+  <p class="eyebrow">{% if is_admin %}Marketplace reporting{% else %}Seller reporting{% endif %}</p>
+  <h1>{% if is_admin %}Marketplace activity summary{% else %}My activity summary{% endif %}</h1>
+  <p class="muted">
+    {% if is_admin %}
+      Activity across all marketplace listings.
+    {% else %}
+      Activity from your own listings only.
+    {% endif %}
+    Counts reflect each listing's current status.
+  </p>
+</section>
+<form class="filter-card" method="get">
+  <div class="field">
+    <label for="{{ grouping_form.group_by.id_for_label }}">Group report by</label>
+    {{ grouping_form.group_by }}
+    {% for error in grouping_form.group_by.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+  </div>
+  <button class="button button-primary" type="submit">View report</button>
+</form>
+{% if summary_rows %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">{% if group_by == "course" %}Course{% else %}Subject{% endif %}</th>
+          <th scope="col">Total</th>
+          <th scope="col">Available</th>
+          <th scope="col">Reserved</th>
+          <th scope="col">Sold</th>
+          <th scope="col">Removed</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in summary_rows %}
+          <tr>
+            <th scope="row">{{ row.label }}</th>
+            <td>{{ row.listing_count }}</td>
+            <td>{{ row.available_count }}</td>
+            <td>{{ row.reserved_count }}</td>
+            <td>{{ row.sold_count }}</td>
+            <td>{{ row.removed_count }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% elif grouping_form.is_bound and not grouping_form.is_valid %}
+  <section class="panel"><p class="muted">Choose a valid grouping to view the report.</p></section>
+{% else %}
+  <section class="panel"><p class="muted">No listing activity is available for this grouping yet.</p></section>
+{% endif %}
+{% endblock %}
