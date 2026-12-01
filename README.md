@@ -84,6 +84,14 @@ Apply the new marketplace migrations with `python manage.py migrate` as part of 
 - Wishlist entries and alerts are stored in PostgreSQL and are removed with their associated listing or account.
 - Apply migrations with `python manage.py migrate` to create the wishlist and alert tables.
 
+## In-app messaging
+
+- Students can start a conversation with the seller from an available textbook listing and exchange messages in a listing-specific thread.
+- The seller can reply after the buyer starts the conversation. Only that first buyer and the seller can view or add to the thread.
+- Opening a thread marks incoming messages as read. Conversations appear in the signed-in student's Messages inbox.
+- Message text cannot be blank or whitespace-only. Listings with messages cannot be permanently deleted, preserving their conversation history.
+- Apply migrations with `python manage.py migrate` to create the message table.
+
 ## Tests
 
 Run the account and marketplace tests using the test-only settings module:

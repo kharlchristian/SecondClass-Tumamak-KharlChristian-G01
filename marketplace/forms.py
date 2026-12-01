@@ -1,7 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 
-from .models import Course, Listing
+from .models import Course, Listing, Message
 
 
 class CourseForm(forms.ModelForm):
@@ -38,6 +38,29 @@ class ListingForm(forms.ModelForm):
             listing.full_clean()
             listing.save()
         return listing
+
+
+class MessageForm(forms.ModelForm):
+    message_text = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 4}),
+    )
+
+    def __init__(self, *args, listing, sender, recipient, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.listing = listing
+        self.instance.sender = sender
+        self.instance.recipient = recipient
+
+    class Meta:
+        model = Message
+        fields = ("message_text",)
+
+    def clean_message_text(self):
+        message_text = self.cleaned_data["message_text"].strip()
+        if not message_text:
+            raise ValidationError("Message text cannot contain only spaces.")
+        return message_text
 
 
 class ListingStatusForm(forms.Form):

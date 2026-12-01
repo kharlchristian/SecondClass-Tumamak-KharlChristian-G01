@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Messages · SecondClass{% endblock %}
+{% block content %}
+<section class="welcome">
+  <p class="eyebrow">Buyer and seller conversations</p>
+  <h1>Messages</h1>
+  <p class="muted">Conversations are organized by textbook listing.</p>
+</section>
+{% if listings %}
+  <section class="listing-grid" aria-label="Your conversations">
+    {% for listing in listings %}
+      <article class="listing-card">
+        <h2><a href="{% url 'marketplace:message_thread' listing.pk %}">{{ listing.title }}</a></h2>
+        <p class="muted">{{ listing.course.course_code }} · {{ listing.course.course_name }}</p>
+        <p class="muted">Seller: {{ listing.seller.full_name|default:listing.seller.username }}</p>
+      </article>
+    {% endfor %}
+  </section>
+{% else %}
+  <section class="panel">
+    <h2>No conversations yet</h2>
+    <p class="muted">Open an available textbook listing to message its seller.</p>
+    <a class="button button-primary" href="{% url 'marketplace:listing_catalog' %}">Browse textbooks</a>
+  </section>
+{% endif %}
+{% endblock %}
