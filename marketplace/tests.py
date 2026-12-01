@@ -2,8 +2,10 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.test import TestCase
-from django.urls import reverse
+from django.test import RequestFactory, TestCase, override_settings
+from django.urls import get_resolver, reverse
+
+from config.views import custom_500
 
 from .models import Conversation, Course, Listing, ListingAlert, Message, WishlistEntry
 
@@ -534,6 +536,23 @@ class ListingWorkflowTests(TestCase):
             response,
             f"{reverse('accounts:login')}?next={reverse('marketplace:listing_catalog')}",
         )
+
+    @override_settings(DEBUG=False)
+    def test_unknown_url_uses_custom_404_page(self):
+        response = self.client.get("/not-a-real-marketplace-page/")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTemplateUsed(response, "404.html")
+        self.assertContains(response, "Page not found", status_code=404)
+
+    @override_settings(DEBUG=False)
+    def test_custom_500_page_does_not_expose_debug_details(self):
+        self.assertIs(get_resolver().resolve_error_handler(500), custom_500)
+        response = custom_500(RequestFactory().get("/"))
+
+        self.assertEqual(response.status_code, 500)
+        self.assertIn(b"Please try again later.", response.content)
+        self.assertNotIn(b"Traceback", response.content)
 
     def test_student_can_add_view_and_remove_a_wishlist_entry(self):
         listing = self.create_listing()
