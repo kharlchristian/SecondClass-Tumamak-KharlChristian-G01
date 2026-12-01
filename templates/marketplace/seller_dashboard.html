@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Seller dashboard · SecondClass{% endblock %}
+{% block content %}
+<section class="welcome">
+  <p class="eyebrow">Seller workspace</p>
+  <h1>My listing summary</h1>
+  <p class="muted">A snapshot of your textbook listings by current status.</p>
+</section>
+<section class="dashboard-grid" aria-label="Your listing status summary">
+  <article class="panel metric-panel">
+    <span class="metric">{{ listing_counts.available }}</span>
+    <h2>Available</h2>
+    <p>Listings ready for buyers.</p>
+  </article>
+  <article class="panel metric-panel">
+    <span class="metric">{{ listing_counts.reserved }}</span>
+    <h2>Reserved</h2>
+    <p>Listings currently reserved.</p>
+  </article>
+  <article class="panel metric-panel">
+    <span class="metric">{{ listing_counts.sold }}</span>
+    <h2>Sold</h2>
+    <p>Listings marked as sold.</p>
+  </article>
+</section>
+<section class="section-heading">
+  <p class="muted">These counts include only listings you own.</p>
+  <a class="button button-primary" href="{% url 'marketplace:my_listings' %}">Manage my listings</a>
+</section>
+<section class="panel">
+  <h2>Activity by course or subject</h2>
+  <p class="muted">View your listing activity grouped by course or subject.</p>
+  <a class="text-link" href="{% url 'marketplace:activity_summary' %}">Open activity report →</a>
+</section>
+{% endblock %}

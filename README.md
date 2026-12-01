@@ -92,6 +92,12 @@ Apply the new marketplace migrations with `python manage.py migrate` as part of 
 - Message text cannot be blank or whitespace-only. Listings with messages cannot be permanently deleted, preserving their conversation history.
 - Existing messages are assigned to their matching buyer-specific conversation when migrations are applied with `python manage.py migrate`.
 
+## Seller dashboard and activity summary
+
+- Students can view counts of their available, reserved, and sold listings from the seller dashboard.
+- Sellers can view their listing activity grouped by course or subject. Administrators can view the same report across all listings.
+- Reports aggregate each listing's current status, including removed listings; summaries are derived from existing PostgreSQL listing data and require no additional migration.
+
 ## Tests
 
 Run the account and marketplace tests using the test-only settings module:
