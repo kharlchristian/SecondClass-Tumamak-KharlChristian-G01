@@ -9,36 +9,41 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="{% if user.is_authenticated %}{% url 'accounts:dashboard' %}{% else %}{% url 'accounts:login' %}{% endif %}">SecondClass</a>
-    {% if user.is_authenticated %}
-      <nav aria-label="Main navigation">
-        <a href="{% url 'accounts:dashboard' %}">Dashboard</a>
-        {% if user.role == "STUDENT" %}
-          <a href="{% url 'marketplace:listing_catalog' %}">Marketplace</a>
-          <a href="{% url 'marketplace:my_listings' %}">My listings</a>
-          <a href="{% url 'marketplace:seller_dashboard' %}">Seller summary</a>
-          <a href="{% url 'marketplace:activity_summary' %}">Activity report</a>
-          <a href="{% url 'marketplace:wishlist' %}">Wishlist</a>
-          <a href="{% url 'marketplace:listing_alerts' %}">Alerts</a>
-          <a href="{% url 'marketplace:message_inbox' %}">Messages</a>
-        {% else %}
-          <a href="{% url 'marketplace:admin_panel' %}">Admin panel</a>
-          <a href="{% url 'marketplace:listing_moderation' %}">Listing moderation</a>
-          <a href="{% url 'marketplace:course_list' %}">Course options</a>
-          <a href="{% url 'marketplace:activity_summary' %}">Activity report</a>
-        {% endif %}
-        <a href="{% url 'accounts:profile' %}">My profile</a>
-        <form class="inline-form" action="{% url 'accounts:logout' %}" method="post">
-          {% csrf_token %}
-          <button class="nav-button" type="submit">Log out</button>
-        </form>
-      </nav>
-    {% else %}
-      <nav aria-label="Main navigation">
-        <a href="{% url 'accounts:login' %}">Log in</a>
-        <a href="{% url 'accounts:register' %}">Create account</a>
-      </nav>
-    {% endif %}
+    <div class="site-header-inner">
+      <a class="brand" href="{% if user.is_authenticated %}{% url 'accounts:dashboard' %}{% else %}{% url 'accounts:login' %}{% endif %}">SecondClass</a>
+      {% if user.is_authenticated %}
+        <nav class="site-nav" aria-label="Main navigation">
+          <div class="nav-links">
+            <a class="nav-link{% if request.resolver_match.url_name == 'dashboard' or request.resolver_match.url_name == 'student_dashboard' or request.resolver_match.url_name == 'admin_dashboard' %} nav-link-active{% endif %}" href="{% url 'accounts:dashboard' %}">Dashboard</a>
+            {% if user.role == "STUDENT" %}
+              <a class="nav-link{% if request.resolver_match.url_name == 'listing_catalog' %} nav-link-active{% endif %}" href="{% url 'marketplace:listing_catalog' %}">Marketplace</a>
+              <a class="nav-link{% if request.resolver_match.url_name == 'my_listings' or request.resolver_match.url_name == 'listing_create' or request.resolver_match.url_name == 'listing_detail' or request.resolver_match.url_name == 'listing_update' %} nav-link-active{% endif %}" href="{% url 'marketplace:my_listings' %}">My listings</a>
+              <a class="nav-link{% if request.resolver_match.url_name == 'seller_dashboard' or request.resolver_match.url_name == 'activity_summary' %} nav-link-active{% endif %}" href="{% url 'marketplace:seller_dashboard' %}">Seller summary</a>
+              <a class="nav-link{% if request.resolver_match.url_name == 'wishlist' %} nav-link-active{% endif %}" href="{% url 'marketplace:wishlist' %}">Wishlist</a>
+              <a class="nav-link{% if request.resolver_match.url_name == 'listing_alerts' %} nav-link-active{% endif %}" href="{% url 'marketplace:listing_alerts' %}">Alerts</a>
+              <a class="nav-link{% if request.resolver_match.url_name == 'message_inbox' or request.resolver_match.url_name == 'conversation_detail' or request.resolver_match.url_name == 'message_thread' %} nav-link-active{% endif %}" href="{% url 'marketplace:message_inbox' %}">Messages</a>
+            {% else %}
+              <a class="nav-link{% if request.resolver_match.url_name == 'admin_panel' %} nav-link-active{% endif %}" href="{% url 'marketplace:admin_panel' %}">Admin panel</a>
+              <a class="nav-link{% if request.resolver_match.url_name == 'listing_moderation' %} nav-link-active{% endif %}" href="{% url 'marketplace:listing_moderation' %}">Moderation</a>
+              <a class="nav-link{% if request.resolver_match.url_name == 'course_list' %} nav-link-active{% endif %}" href="{% url 'marketplace:course_list' %}">Courses</a>
+              <a class="nav-link{% if request.resolver_match.url_name == 'activity_summary' %} nav-link-active{% endif %}" href="{% url 'marketplace:activity_summary' %}">Activity report</a>
+            {% endif %}
+          </div>
+          <div class="nav-account">
+            <a class="nav-link{% if request.resolver_match.url_name == 'profile' %} nav-link-active{% endif %}" href="{% url 'accounts:profile' %}">My profile</a>
+            <form class="inline-form" action="{% url 'accounts:logout' %}" method="post">
+              {% csrf_token %}
+              <button class="nav-link nav-button" type="submit">Log out</button>
+            </form>
+          </div>
+        </nav>
+      {% else %}
+        <nav class="site-nav nav-account" aria-label="Account navigation">
+          <a class="nav-link{% if request.resolver_match.url_name == 'login' %} nav-link-active{% endif %}" href="{% url 'accounts:login' %}">Log in</a>
+          <a class="button button-primary nav-register" href="{% url 'accounts:register' %}">Create account</a>
+        </nav>
+      {% endif %}
+    </div>
   </header>
   <main class="page">
     {% if messages %}

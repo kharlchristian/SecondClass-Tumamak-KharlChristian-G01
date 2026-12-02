@@ -5,6 +5,8 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
 
+from marketplace.models import Course, Listing
+
 from .forms import EmailAuthenticationForm, RegistrationForm, UserProfileForm
 
 
@@ -65,6 +67,8 @@ def admin_dashboard(request):
     context = {
         "total_users": User.objects.count(),
         "student_count": User.objects.filter(role=User.Role.STUDENT).count(),
+        "course_count": Course.objects.count(),
+        "listing_count": Listing.objects.count(),
     }
     return render(request, "accounts/admin_dashboard.html", context)
 

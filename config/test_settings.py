@@ -11,3 +11,10 @@ DATABASES = {
         "NAME": os.getenv("DJANGO_TEST_DATABASE", ":memory:"),
     }
 }
+
+DEBUG = True
+MIDDLEWARE = [
+    middleware
+    for middleware in MIDDLEWARE
+    if middleware != "whitenoise.middleware.WhiteNoiseMiddleware"
+]

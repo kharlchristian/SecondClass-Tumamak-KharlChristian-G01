@@ -1,28 +1,44 @@
 {% extends "base.html" %}
 {% block title %}Student dashboard · SecondClass{% endblock %}
 {% block content %}
-<section class="welcome">
-  <p class="eyebrow">Student workspace</p>
-  <h1>Welcome, {{ user.full_name|default:user.username }}</h1>
-  <p class="muted">Your account is ready for buying and selling course textbooks on campus.</p>
+<section class="dashboard-hero">
+  <div>
+    <p class="eyebrow">Student workspace</p>
+    <h1>Welcome, {{ user.full_name|default:user.username }}</h1>
+    <p class="muted">Find your next textbook or manage the books you are selling.</p>
+  </div>
+  <div class="listing-actions">
+    <a class="button button-primary" href="{% url 'marketplace:listing_catalog' %}">Browse textbooks</a>
+    <a class="button button-secondary" href="{% url 'marketplace:listing_create' %}">Create a listing</a>
+  </div>
 </section>
-<section class="dashboard-grid" aria-label="Student account overview">
-  <article class="panel">
-    <span class="panel-icon">01</span>
-    <h2>Your marketplace account</h2>
-    <p>Keep your account details current so other students can connect with you.</p>
-    <a class="text-link" href="{% url 'accounts:profile' %}">Review your profile →</a>
+<section class="dashboard-grid student-dashboard-grid" aria-label="Student account overview">
+  <article class="panel dashboard-card">
+    <span class="panel-icon">Buy</span>
+    <h2>Discover textbooks</h2>
+    <p>Search course listings, save books you are interested in, and contact sellers.</p>
+    <div class="dashboard-link-list">
+      <a class="text-link" href="{% url 'marketplace:listing_catalog' %}">Browse marketplace <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="{% url 'marketplace:wishlist' %}">Open wishlist <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="{% url 'marketplace:listing_alerts' %}">View listing alerts <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="{% url 'marketplace:message_inbox' %}">Open messages <span aria-hidden="true">→</span></a>
+    </div>
   </article>
-  <article class="panel">
-    <span class="panel-icon">02</span>
-    <h2>Textbook marketplace</h2>
-    <p>Browse course-organized listings or manage the textbooks you are selling.</p>
-    <a class="text-link" href="{% url 'marketplace:listing_catalog' %}">Browse textbooks →</a>
-    <a class="text-link" href="{% url 'marketplace:my_listings' %}">Manage my listings →</a>
-    <a class="text-link" href="{% url 'marketplace:seller_dashboard' %}">View seller summary →</a>
-    <a class="text-link" href="{% url 'marketplace:activity_summary' %}">View activity report →</a>
-    <a class="text-link" href="{% url 'marketplace:wishlist' %}">View my wishlist →</a>
-    <a class="text-link" href="{% url 'marketplace:listing_alerts' %}">View listing alerts →</a>
+  <article class="panel dashboard-card">
+    <span class="panel-icon">Sell</span>
+    <h2>Manage your listings</h2>
+    <p>Keep your textbook details and availability up to date for other students.</p>
+    <div class="dashboard-link-list">
+      <a class="text-link" href="{% url 'marketplace:my_listings' %}">My listings <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="{% url 'marketplace:seller_dashboard' %}">Seller summary <span aria-hidden="true">→</span></a>
+      <a class="text-link" href="{% url 'marketplace:activity_summary' %}">Activity by course <span aria-hidden="true">→</span></a>
+    </div>
+  </article>
+  <article class="panel dashboard-card dashboard-account-card">
+    <span class="panel-icon">Account</span>
+    <h2>Your profile</h2>
+    <p>Review your name, email, and contact information so buyers and sellers can reach you.</p>
+    <a class="button button-secondary" href="{% url 'accounts:profile' %}">Review profile</a>
   </article>
 </section>
 {% endblock %}
