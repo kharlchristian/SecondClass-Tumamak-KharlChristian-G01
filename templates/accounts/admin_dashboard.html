@@ -1,30 +1,46 @@
 {% extends "base.html" %}
 {% block title %}Admin dashboard · SecondClass{% endblock %}
 {% block content %}
-<section class="welcome">
-  <p class="eyebrow">Platform administration</p>
-  <h1>Welcome, {{ user.full_name|default:user.username }}</h1>
-  <p class="muted">Manage the SecondClass community and its reference data.</p>
+<section class="dashboard-hero">
+  <div>
+    <p class="eyebrow">Platform administration</p>
+    <h1>Welcome, {{ user.full_name|default:user.username }}</h1>
+    <p class="muted">A clear overview of your community and marketplace operations.</p>
+  </div>
+  <a class="button button-primary" href="{% url 'marketplace:admin_panel' %}">Open admin panel</a>
 </section>
-<section class="dashboard-grid" aria-label="Admin account overview">
+<section class="dashboard-grid admin-metrics" aria-label="Admin account overview">
   <article class="panel metric-panel">
     <span class="metric">{{ total_users }}</span>
     <h2>Registered accounts</h2>
-    <p>Student and administrator accounts on the platform.</p>
+    <p>Student and administrator accounts.</p>
   </article>
   <article class="panel metric-panel">
     <span class="metric">{{ student_count }}</span>
     <h2>Student accounts</h2>
-    <p>Students ready to buy and sell course textbooks.</p>
+    <p>Community members using the marketplace.</p>
   </article>
-  <article class="panel">
-    <span class="panel-icon">↗</span>
-    <h2>Admin tools</h2>
-    <p>Use the custom panel to manage course options and review marketplace listings.</p>
-    <a class="text-link" href="{% url 'marketplace:admin_panel' %}">Open admin panel →</a>
-    <a class="text-link" href="{% url 'marketplace:listing_moderation' %}">Review listings →</a>
-    <a class="text-link" href="{% url 'marketplace:course_list' %}">Manage course options →</a>
-    <a class="text-link" href="{% url 'marketplace:activity_summary' %}">View activity report →</a>
+  <article class="panel metric-panel">
+    <span class="metric">{{ course_count }}</span>
+    <h2>Course options</h2>
+    <p>Courses available for textbook listings.</p>
   </article>
+  <article class="panel metric-panel">
+    <span class="metric">{{ listing_count }}</span>
+    <h2>Total listings</h2>
+    <p>Listings currently recorded on the platform.</p>
+  </article>
+</section>
+<section class="panel dashboard-feature-card">
+  <div>
+    <p class="eyebrow">Platform tools</p>
+    <h2>Keep the marketplace running smoothly</h2>
+    <p class="muted">Moderate listings, maintain course references, and review activity.</p>
+  </div>
+  <div class="listing-actions">
+    <a class="button button-primary" href="{% url 'marketplace:listing_moderation' %}">Review listings</a>
+    <a class="button button-secondary" href="{% url 'marketplace:course_list' %}">Manage courses</a>
+    <a class="button button-secondary" href="{% url 'marketplace:activity_summary' %}">Activity report</a>
+  </div>
 </section>
 {% endblock %}

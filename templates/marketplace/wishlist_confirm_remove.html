@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Remove saved textbook · SecondClass{% endblock %}
+{% block content %}
+<section class="confirm-card">
+  <p class="eyebrow">Remove saved textbook</p>
+  <h1>Remove “{{ entry.listing.title }}” from your wishlist?</h1>
+  <p class="muted">
+    This will also remove the listing alert associated with this saved textbook.
+    You can add the listing to your wishlist again later if it is still available.
+  </p>
+  <div class="listing-actions">
+    <form method="post">
+      {% csrf_token %}
+      <button class="button button-danger" type="submit">Remove from wishlist</button>
+    </form>
+    <a class="button button-secondary" href="{% url 'marketplace:wishlist' %}">Keep in wishlist</a>
+  </div>
+</section>
+{% endblock %}
