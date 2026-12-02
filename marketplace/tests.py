@@ -1,7 +1,9 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.db import DatabaseError
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import get_resolver, reverse
 
@@ -85,6 +87,10 @@ class ListingWorkflowTests(TestCase):
         self.assertEqual(listing.status, Listing.Status.AVAILABLE)
         self.assertContains(self.client.get(reverse("marketplace:listing_catalog")), listing.title)
         self.assertContains(self.client.get(reverse("marketplace:my_listings")), listing.title)
+        self.assertNotContains(
+            self.client.get(reverse("marketplace:listing_detail", args=[listing.pk])),
+            "Subject",
+        )
 
     def test_seller_dashboard_summarizes_only_own_active_reserved_and_sold_listings(self):
         self.create_listing(title="Available book")
@@ -123,7 +129,7 @@ class ListingWorkflowTests(TestCase):
         )
         self.assertEqual(self.client.get(report_url).status_code, 200)
 
-    def test_activity_report_groups_seller_listings_by_course_or_subject(self):
+    def test_activity_report_groups_seller_listings_by_course_only(self):
         related_course = Course.objects.create(
             course_code="CSIT328",
             course_name="Business Analytics",
@@ -145,7 +151,6 @@ class ListingWorkflowTests(TestCase):
         report_url = reverse("marketplace:activity_summary")
 
         course_response = self.client.get(report_url)
-        self.assertEqual(course_response.context["group_by"], "course")
         self.assertEqual(len(course_response.context["summary_rows"]), 2)
         self.assertEqual(
             sum(row["listing_count"] for row in course_response.context["summary_rows"]),
@@ -155,34 +160,18 @@ class ListingWorkflowTests(TestCase):
         self.assertEqual(first_course["label"], "CSIT327 - Information Management 2")
         self.assertEqual(first_course["listing_count"], 1)
         self.assertNotContains(course_response, "Other seller listing")
+        self.assertContains(course_response, "CSIT328 - Business Analytics")
+        self.assertContains(course_response, "Course")
+        self.assertNotContains(course_response, "Subject")
+        self.assertNotContains(course_response, "Group report by")
 
-        subject_response = self.client.get(report_url, {"group_by": "subject"})
-        self.assertEqual(len(subject_response.context["summary_rows"]), 1)
-        subject_summary = subject_response.context["summary_rows"][0]
-        self.assertEqual(subject_summary["label"], "Information Systems")
-        self.assertEqual(subject_summary["listing_count"], 2)
-        self.assertEqual(subject_summary["available_count"], 1)
-        self.assertEqual(subject_summary["reserved_count"], 1)
-        self.assertEqual(subject_summary["sold_count"], 0)
-
-    def test_activity_report_groups_courses_without_subject_under_a_clear_label(self):
-        course_without_subject = Course.objects.create(
-            course_code="CSIT329",
-            course_name="Special Topics",
-            subject="",
-        )
-        self.create_listing(course=course_without_subject)
-        self.client.force_login(self.seller)
-
-        response = self.client.get(
-            reverse("marketplace:activity_summary"),
-            {"group_by": "subject"},
+        legacy_query_response = self.client.get(report_url, {"group_by": "subject"})
+        self.assertEqual(
+            legacy_query_response.context["summary_rows"],
+            course_response.context["summary_rows"],
         )
 
-        self.assertEqual(response.context["summary_rows"][0]["label"], "Unspecified subject")
-        self.assertEqual(response.context["summary_rows"][0]["listing_count"], 1)
-
-    def test_admin_activity_report_includes_all_sellers_and_invalid_group_is_reported(self):
+    def test_admin_activity_report_includes_all_sellers_and_reports_by_course(self):
         self.create_listing(title="Seller one listing")
         self.create_listing(
             title="Seller two listing",
@@ -194,14 +183,12 @@ class ListingWorkflowTests(TestCase):
         self.client.force_login(self.admin)
         report_url = reverse("marketplace:activity_summary")
 
-        response = self.client.get(report_url, {"group_by": "course"})
+        response = self.client.get(report_url)
         self.assertTrue(response.context["is_admin"])
         self.assertEqual(sum(row["listing_count"] for row in response.context["summary_rows"]), 3)
         self.assertEqual(sum(row["removed_count"] for row in response.context["summary_rows"]), 1)
-
-        invalid_response = self.client.get(report_url, {"group_by": "seller"})
-        self.assertEqual(invalid_response.context["summary_rows"], [])
-        self.assertContains(invalid_response, "Select a valid choice")
+        self.assertContains(response, "CSIT327 - Information Management 2")
+        self.assertNotContains(response, "Group report by")
 
     def test_placeholder_courses_are_available_as_listing_options(self):
         expected_courses = {
@@ -307,7 +294,7 @@ class ListingWorkflowTests(TestCase):
             listing.title,
         )
 
-    def test_catalog_filters_by_course_subject_edition_and_price(self):
+    def test_catalog_filters_by_course_edition_and_price(self):
         matching = self.create_listing()
         self.create_listing(
             title="Calculus",
@@ -321,7 +308,6 @@ class ListingWorkflowTests(TestCase):
             reverse("marketplace:listing_catalog"),
             {
                 "course": self.course.pk,
-                "subject": "information",
                 "edition": "4",
                 "min_price": "200",
                 "max_price": "300",
@@ -330,6 +316,7 @@ class ListingWorkflowTests(TestCase):
 
         self.assertContains(response, matching.title)
         self.assertNotContains(response, "Calculus")
+        self.assertNotContains(response, "Subject")
 
     def test_course_code_format_and_twenty_active_listing_limit(self):
         with self.assertRaises(ValidationError):
@@ -378,6 +365,12 @@ class ListingWorkflowTests(TestCase):
         self.assertContains(inbox_response, "1 new")
         response = self.client.get(thread_url)
         self.assertContains(response, "Is this book still available?")
+        self.assertContains(response, "Mark messages as read")
+        first_message.refresh_from_db()
+        self.assertFalse(first_message.is_read)
+
+        response = self.client.post(thread_url, {"mark_read": "1"})
+        self.assertRedirects(response, thread_url)
         first_message.refresh_from_db()
         self.assertTrue(first_message.is_read)
 
@@ -391,6 +384,11 @@ class ListingWorkflowTests(TestCase):
         self.client.force_login(buyer)
         response = self.client.get(thread_url)
         self.assertContains(response, "Yes, it is available.")
+        reply.refresh_from_db()
+        self.assertFalse(reply.is_read)
+
+        response = self.client.post(thread_url, {"mark_read": "1"})
+        self.assertRedirects(response, thread_url)
         reply.refresh_from_db()
         self.assertTrue(reply.is_read)
 
@@ -583,9 +581,30 @@ class ListingWorkflowTests(TestCase):
         )
 
         self.client.force_login(self.other_student)
-        response = self.client.post(reverse("marketplace:wishlist_remove", args=[entry.pk]))
+        remove_url = reverse("marketplace:wishlist_remove", args=[entry.pk])
+        response = self.client.get(remove_url)
+        self.assertContains(response, "Remove “Database Systems” from your wishlist?")
+        self.assertTrue(WishlistEntry.objects.filter(pk=entry.pk).exists())
+        response = self.client.post(remove_url)
         self.assertRedirects(response, reverse("marketplace:wishlist"))
         self.assertFalse(WishlistEntry.objects.filter(pk=entry.pk).exists())
+
+    def test_wishlist_removal_rolls_back_alert_if_entry_deletion_fails(self):
+        listing = self.create_listing()
+        entry = WishlistEntry.objects.create(user=self.other_student, listing=listing)
+        alert = ListingAlert.objects.create(
+            user=self.other_student,
+            listing=listing,
+            status=Listing.Status.RESERVED,
+        )
+        self.client.force_login(self.other_student)
+
+        with patch.object(WishlistEntry, "delete", side_effect=DatabaseError("simulated failure")):
+            with self.assertRaises(DatabaseError):
+                self.client.post(reverse("marketplace:wishlist_remove", args=[entry.pk]))
+
+        self.assertTrue(WishlistEntry.objects.filter(pk=entry.pk).exists())
+        self.assertTrue(ListingAlert.objects.filter(pk=alert.pk).exists())
 
     def test_wishlist_status_changes_create_and_update_private_alerts(self):
         listing = self.create_listing()
@@ -613,7 +632,11 @@ class ListingWorkflowTests(TestCase):
         self.assertFalse(alert.is_read)
 
         self.client.force_login(self.other_student)
-        self.client.post(reverse("marketplace:listing_alert_mark_read", args=[alert.pk]))
+        response = self.client.post(
+            reverse("marketplace:listing_alert_mark_read", args=[alert.pk]),
+            follow=True,
+        )
+        self.assertContains(response, "The listing alert has been marked as read.")
         alert.refresh_from_db()
         self.assertTrue(alert.is_read)
 

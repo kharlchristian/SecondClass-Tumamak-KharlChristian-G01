@@ -18,10 +18,9 @@
           <span>Edition {{ entry.listing.edition }}</span>
         </div>
         <p><strong>PHP {{ entry.listing.price }}</strong></p>
-        <form method="post" action="{% url 'marketplace:wishlist_remove' entry.pk %}">
-          {% csrf_token %}
-          <button class="button button-secondary" type="submit">Remove from wishlist</button>
-        </form>
+        <div class="listing-actions">
+          <a class="button button-secondary" href="{% url 'marketplace:wishlist_remove' entry.pk %}">Remove from wishlist</a>
+        </div>
       </article>
     {% endfor %}
   </section>

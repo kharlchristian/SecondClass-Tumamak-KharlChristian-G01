@@ -16,10 +16,12 @@
         <p class="muted">The listing status changed to {{ alert.get_status_display|lower }}.</p>
         <p class="muted">{% if alert.is_read %}Read{% else %}Unread{% endif %} · {{ alert.updated_at }}</p>
         {% if not alert.is_read %}
-          <form method="post" action="{% url 'marketplace:listing_alert_mark_read' alert.pk %}">
-            {% csrf_token %}
-            <button class="button button-secondary" type="submit">Mark as read</button>
-          </form>
+          <div class="listing-actions">
+            <form method="post" action="{% url 'marketplace:listing_alert_mark_read' alert.pk %}">
+              {% csrf_token %}
+              <button class="button button-secondary" type="submit">Mark as read</button>
+            </form>
+          </div>
         {% endif %}
       </article>
     {% endfor %}

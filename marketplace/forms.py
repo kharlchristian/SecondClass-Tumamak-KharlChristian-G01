@@ -113,7 +113,6 @@ class ListingStatusForm(forms.Form):
 
 class ListingFilterForm(forms.Form):
     course = forms.ModelChoiceField(queryset=Course.objects.all(), required=False)
-    subject = forms.CharField(max_length=100, required=False)
     edition = forms.CharField(max_length=50, required=False)
     condition = forms.ChoiceField(
         choices=(("", "Any condition"),) + tuple(Listing.Condition.choices),
@@ -129,10 +128,3 @@ class ListingFilterForm(forms.Form):
         if minimum is not None and maximum is not None and minimum > maximum:
             raise ValidationError("Minimum price cannot be greater than maximum price.")
         return cleaned_data
-
-
-class ActivitySummaryForm(forms.Form):
-    group_by = forms.ChoiceField(
-        choices=(("course", "Course"), ("subject", "Subject")),
-        initial="course",
-    )

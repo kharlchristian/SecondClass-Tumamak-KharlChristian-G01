@@ -1,13 +1,13 @@
 # SecondClass
 
-SecondClass is a Django-rendered campus marketplace for students buying and selling used textbooks organized by course. It includes account registration, authentication, role-specific dashboards, profile editing, and a textbook listing vertical slice for creating, browsing, updating, deleting, and moderating listings.
+SecondClass is a Django-rendered campus marketplace for students buying and selling used textbooks organized by course. It includes student and administrator accounts, role-specific dashboards, course-linked listing management, wishlists and status alerts, private buyer-seller messaging, course-based activity reports, and administrator course/listing management.
 
 ## Requirements
 
 - Python 3.12 or newer
 - PostgreSQL 14 or newer
 
-SQLite is not used by the application. Django's default database is PostgreSQL; the separate in-memory SQLite configuration is only for running the automated tests without a PostgreSQL service.
+SQLite is not used for production application data. Django's normal database is PostgreSQL; the test-only settings can use an in-memory SQLite database for automated tests or a local SQLite file for a preview without PostgreSQL.
 
 ## Local setup
 
@@ -31,7 +31,7 @@ SQLite is not used by the application. Django's default database is PostgreSQL; 
    python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
    ```
 
-   Put the generated value in `DJANGO_SECRET_KEY` in `.env`. Never commit `.env`; it is ignored by Git.
+   Put the generated value in `DJANGO_SECRET_KEY` in `.env`. For Supabase, use its connection host, database name, user, password, and port, and set `POSTGRES_SSLMODE=require`. Never commit `.env`; it is ignored by Git.
 
 4. Apply migrations and create an administrator:
 
@@ -59,7 +59,7 @@ SQLite is not used by the application. Django's default database is PostgreSQL; 
 
 ## Textbook listings
 
-- Students can create, browse, filter by course/subject/edition/condition/price, update, and delete textbook listings.
+- Students can create, browse, filter by course/edition/condition/price, update, and delete textbook listings.
 - Each listing is linked to its student seller and a course. Prices must be positive; title, edition, and condition are required.
 - Listing prices are entered and displayed in Philippine pesos (PHP).
 - Sellers can change status between available, reserved, and sold. Sold or removed listings cannot be returned to an active status, and each seller may have at most 20 active listings.
@@ -79,6 +79,7 @@ Apply the new marketplace migrations with `python manage.py migrate` as part of 
 ## Wishlists and listing alerts
 
 - Students can save available textbooks from the marketplace to a personal wishlist and remove saved items at any time. A student cannot save their own listing, and wishlist entries are private to their owner.
+- Removing a saved textbook requires confirmation and removes its related alert in the same database transaction.
 - A student's saved listings remain visible in their wishlist if their status changes. When a seller changes a saved textbook's status or an administrator removes it, an in-app alert records the latest status.
 - Students can view and mark their own alerts as read. Repeated changes to the same listing update its existing alert rather than creating duplicate alerts.
 - Wishlist entries and alerts are stored in PostgreSQL and are removed with their associated listing or account.
@@ -88,14 +89,14 @@ Apply the new marketplace migrations with `python manage.py migrate` as part of 
 
 - Students can start a private conversation with the seller from an available textbook listing. Every interested buyer gets a separate thread for that listing.
 - The Messages inbox shows each conversation's listing and participant account. Sellers can open each buyer's thread separately; buyers can only access their own conversations.
-- Both participants can reply. Opening a thread marks incoming messages as read.
+- Both participants can reply and explicitly mark incoming messages as read; opening a thread does not change read state.
 - Message text cannot be blank or whitespace-only. Listings with messages cannot be permanently deleted, preserving their conversation history.
 - Existing messages are assigned to their matching buyer-specific conversation when migrations are applied with `python manage.py migrate`.
 
 ## Seller dashboard and activity summary
 
 - Students can view counts of their available, reserved, and sold listings from the seller dashboard.
-- Sellers can view their listing activity grouped by course or subject. Administrators can view the same report across all listings.
+- Students and administrators can view listing activity grouped by course; administrators see all listings and students see only their own.
 - Reports aggregate each listing's current status, including removed listings; summaries are derived from existing PostgreSQL listing data and require no additional migration.
 
 ## Tests
@@ -116,7 +117,11 @@ python manage.py migrate --settings=config.test_settings
 python manage.py runserver --settings=config.test_settings
 ```
 
-The test-only settings enable Django's development static-file serving so the preview includes the project's CSS. Do not use these settings in production.
+The test-only settings enable local static-file serving for the SQLite preview.
+
+## Production static files
+
+Production settings keep `DEBUG=False` by default and use WhiteNoise for collected static assets. Include `python manage.py collectstatic --no-input` in the deployment build command (for example, on Render) after installing requirements. Set `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, and the `POSTGRES_*` environment variables in the hosting provider; for Supabase set `POSTGRES_SSLMODE=require`. Do not use `config.test_settings` or commit `.env` in production.
 
 In another PowerShell window using the same `.venv`, run account tests without setting `DJANGO_TEST_DATABASE` to keep their database in memory:
 

@@ -13,3 +13,8 @@ DATABASES = {
 }
 
 DEBUG = True
+MIDDLEWARE = [
+    middleware
+    for middleware in MIDDLEWARE
+    if middleware != "whitenoise.middleware.WhiteNoiseMiddleware"
+]
