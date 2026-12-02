@@ -8,10 +8,9 @@ from django.db import transaction
 from django.db.models import Count, Max, Q
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import (
-    ActivitySummaryForm,
     CourseForm,
     ListingFilterForm,
     ListingForm,
@@ -58,8 +57,6 @@ def listing_catalog(request):
         filters = form.cleaned_data
         if filters["course"]:
             listings = listings.filter(course=filters["course"])
-        if filters["subject"]:
-            listings = listings.filter(course__subject__icontains=filters["subject"].strip())
         if filters["edition"]:
             listings = listings.filter(edition__icontains=filters["edition"].strip())
         if filters["condition"]:
@@ -108,13 +105,26 @@ def wishlist_add(request, pk):
 
 
 @student_required
-@require_POST
+@require_http_methods(["GET", "POST"])
 def wishlist_remove(request, pk):
-    entry = get_object_or_404(WishlistEntry, pk=pk, user=request.user)
-    ListingAlert.objects.filter(user=request.user, listing=entry.listing).delete()
-    entry.delete()
-    messages.success(request, "The textbook has been removed from your wishlist.")
-    return redirect("marketplace:wishlist")
+    if request.method == "POST":
+        with transaction.atomic():
+            entry = get_object_or_404(
+                WishlistEntry.objects.select_for_update(),
+                pk=pk,
+                user=request.user,
+            )
+            ListingAlert.objects.filter(user=request.user, listing=entry.listing).delete()
+            entry.delete()
+        messages.success(request, "The textbook has been removed from your wishlist.")
+        return redirect("marketplace:wishlist")
+
+    entry = get_object_or_404(
+        WishlistEntry.objects.select_related("listing__course"),
+        pk=pk,
+        user=request.user,
+    )
+    return render(request, "marketplace/wishlist_confirm_remove.html", {"entry": entry})
 
 
 @student_required
@@ -124,6 +134,7 @@ def listing_alert_mark_read(request, pk):
     if not alert.is_read:
         alert.is_read = True
         alert.save(update_fields=("is_read",))
+        messages.success(request, "The listing alert has been marked as read.")
     return redirect("marketplace:listing_alerts")
 
 
@@ -163,7 +174,7 @@ def seller_dashboard(request):
     )
 
 
-def _activity_summary_rows(listings, group_by):
+def _activity_summary_rows(listings):
     counts = {
         "listing_count": Count("pk"),
         "available_count": Count("pk", filter=Q(status=Listing.Status.AVAILABLE)),
@@ -172,34 +183,15 @@ def _activity_summary_rows(listings, group_by):
         "removed_count": Count("pk", filter=Q(status=Listing.Status.REMOVED)),
     }
 
-    if group_by == "course":
-        grouped_rows = (
-            listings.order_by()
-            .values("course__course_code", "course__course_name")
-            .annotate(**counts)
-            .order_by("course__course_code")
-        )
-        return [
-            {
-                "label": f"{row['course__course_code']} - {row['course__course_name']}",
-                "listing_count": row["listing_count"],
-                "available_count": row["available_count"],
-                "reserved_count": row["reserved_count"],
-                "sold_count": row["sold_count"],
-                "removed_count": row["removed_count"],
-            }
-            for row in grouped_rows
-        ]
-
     grouped_rows = (
         listings.order_by()
-        .values("course__subject")
+        .values("course__course_code", "course__course_name")
         .annotate(**counts)
-        .order_by("course__subject")
+        .order_by("course__course_code")
     )
     return [
         {
-            "label": row["course__subject"] or "Unspecified subject",
+            "label": f"{row['course__course_code']} - {row['course__course_name']}",
             "listing_count": row["listing_count"],
             "available_count": row["available_count"],
             "reserved_count": row["reserved_count"],
@@ -221,20 +213,11 @@ def activity_summary(request):
     else:
         raise PermissionDenied
 
-    if "group_by" in request.GET:
-        grouping_form = ActivitySummaryForm(request.GET)
-        group_by = grouping_form.cleaned_data["group_by"] if grouping_form.is_valid() else None
-    else:
-        grouping_form = ActivitySummaryForm(initial={"group_by": "course"})
-        group_by = "course"
-
-    summary_rows = _activity_summary_rows(listings, group_by) if group_by else []
+    summary_rows = _activity_summary_rows(listings)
     return render(
         request,
         "marketplace/activity_summary.html",
         {
-            "grouping_form": grouping_form,
-            "group_by": group_by,
             "summary_rows": summary_rows,
             "is_admin": is_admin,
         },
@@ -343,6 +326,15 @@ def conversation_detail(request, pk):
     is_seller = conversation.listing.seller_id == request.user.id
     recipient = conversation.buyer if is_seller else conversation.listing.seller
 
+    if request.method == "POST" and "mark_read" in request.POST:
+        updated_count = conversation.messages.filter(
+            recipient=request.user,
+            is_read=False,
+        ).update(is_read=True)
+        if updated_count:
+            messages.success(request, "Unread messages have been marked as read.")
+        return redirect("marketplace:conversation_detail", pk=conversation.pk)
+
     if request.method == "POST":
         with transaction.atomic():
             conversation = get_object_or_404(
@@ -371,8 +363,10 @@ def conversation_detail(request, pk):
         )
 
     conversation_messages = conversation.messages.select_related("sender", "recipient")
-    if request.method == "GET":
-        conversation_messages.filter(recipient=request.user, is_read=False).update(is_read=True)
+    unread_message_count = conversation_messages.filter(
+        recipient=request.user,
+        is_read=False,
+    ).count()
 
     return render(
         request,
@@ -384,6 +378,7 @@ def conversation_detail(request, pk):
             "form": form,
             "is_seller": is_seller,
             "other_party": recipient,
+            "unread_message_count": unread_message_count,
         },
     )
 

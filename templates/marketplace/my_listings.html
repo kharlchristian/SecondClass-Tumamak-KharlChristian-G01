@@ -23,7 +23,9 @@
           <span>Edition {{ listing.edition }}</span>
         </div>
         <p><strong>PHP {{ listing.price }}</strong></p>
-        <a class="text-link" href="{% url 'marketplace:listing_update' listing.pk %}">Edit listing →</a>
+        <div class="listing-actions">
+          <a class="button button-secondary" href="{% url 'marketplace:listing_update' listing.pk %}">Edit listing</a>
+        </div>
       </article>
     {% endfor %}
   </section>

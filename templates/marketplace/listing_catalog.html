@@ -39,10 +39,12 @@
           {% if listing.pk in wishlist_listing_ids %}
             <p class="muted">Saved to your wishlist</p>
           {% else %}
-            <form method="post" action="{% url 'marketplace:wishlist_add' listing.pk %}">
-              {% csrf_token %}
-              <button class="button button-primary" type="submit">Add to wishlist</button>
-            </form>
+            <div class="listing-actions">
+              <form method="post" action="{% url 'marketplace:wishlist_add' listing.pk %}">
+                {% csrf_token %}
+                <button class="button button-secondary" type="submit">Add to wishlist</button>
+              </form>
+            </div>
           {% endif %}
         {% endif %}
       </article>

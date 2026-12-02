@@ -13,6 +13,13 @@
   <a class="button button-secondary" href="{% url 'marketplace:message_inbox' %}">Back to messages</a>
 </section>
 <section class="conversation-panel" aria-label="Conversation with {{ other_party.username }}">
+  {% if unread_message_count %}
+    <form class="read-messages-form" method="post">
+      {% csrf_token %}
+      <span class="unread-badge">{{ unread_message_count }} unread message{{ unread_message_count|pluralize }}</span>
+      <button class="button button-secondary" type="submit" name="mark_read" value="1">Mark messages as read</button>
+    </form>
+  {% endif %}
   <div class="conversation-history" role="log" aria-live="polite">
     {% if conversation_messages %}
       <ol class="message-list">
