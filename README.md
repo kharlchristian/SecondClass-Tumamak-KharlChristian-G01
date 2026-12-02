@@ -116,6 +116,8 @@ python manage.py migrate --settings=config.test_settings
 python manage.py runserver --settings=config.test_settings
 ```
 
+The test-only settings enable Django's development static-file serving so the preview includes the project's CSS. Do not use these settings in production.
+
 In another PowerShell window using the same `.venv`, run account tests without setting `DJANGO_TEST_DATABASE` to keep their database in memory:
 
 ```powershell

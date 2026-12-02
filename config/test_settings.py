@@ -11,3 +11,5 @@ DATABASES = {
         "NAME": os.getenv("DJANGO_TEST_DATABASE", ":memory:"),
     }
 }
+
+DEBUG = True
