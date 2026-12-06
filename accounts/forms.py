@@ -36,6 +36,8 @@ class RegistrationForm(forms.ModelForm):
 
     def clean_email(self):
         email = User.objects.normalize_email(self.cleaned_data["email"]).lower()
+        if not email.endswith(".edu"):
+            raise forms.ValidationError("Please use a school email address ending in .edu.")
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("An account with that email already exists.")
         return email

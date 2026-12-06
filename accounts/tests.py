@@ -14,7 +14,7 @@ class RegistrationTests(TestCase):
             reverse("accounts:register"),
             {
                 "username": "TextbookFan",
-                "email": "Student@Example.com",
+                "email": "Student@University.edu",
                 "full_name": "A Student",
                 "password1": "Uncommon-book-password-384!",
                 "password2": "Uncommon-book-password-384!",
@@ -22,7 +22,7 @@ class RegistrationTests(TestCase):
             follow=True,
         )
 
-        user = User.objects.get(email="student@example.com")
+        user = User.objects.get(email="student@university.edu")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.redirect_chain, [(reverse("accounts:login"), 302)])
         self.assertEqual(user.username, "textbookfan")
@@ -33,15 +33,15 @@ class RegistrationTests(TestCase):
 
     def test_registration_rejects_case_insensitive_duplicate_username_or_email(self):
         User.objects.create_user(
-            email="existing@example.com",
+            email="existing@university.edu",
             username="existing",
             password="Uncommon-book-password-384!",
             full_name="Existing Student",
         )
 
         for username, email in (
-            ("EXISTING", "new@example.com"),
-            ("newstudent", "EXISTING@example.com"),
+            ("EXISTING", "new@university.edu"),
+            ("newstudent", "EXISTING@university.edu"),
         ):
             form = RegistrationForm(
                 data={
@@ -91,6 +91,20 @@ class RegistrationTests(TestCase):
         )
         self.assertFalse(invalid_email_form.is_valid())
         self.assertIn("email", invalid_email_form.errors)
+
+    def test_registration_rejects_non_edu_email_addresses(self):
+        form = RegistrationForm(
+            data={
+                "username": "newstudent",
+                "email": "new@example.com",
+                "full_name": "New Student",
+                "password1": "Uncommon-book-password-384!",
+                "password2": "Uncommon-book-password-384!",
+            }
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("ending in .edu", form.errors["email"][0])
 
 
 class AccountAccessTests(TestCase):
