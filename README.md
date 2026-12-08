@@ -123,6 +123,32 @@ The test-only settings enable local static-file serving for the SQLite preview.
 
 Production settings keep `DEBUG=False` by default and use WhiteNoise for collected static assets. Include `python manage.py collectstatic --no-input` in the deployment build command (for example, on Render) after installing requirements. Set `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, and the `POSTGRES_*` environment variables in the hosting provider; for Supabase set `POSTGRES_SSLMODE=require`. Do not use `config.test_settings` or commit `.env` in production.
 
+## Deployment
+
+- **Deployment link:** [SecondClass on Render](https://secondclass-tumamak-kharlchristian-g01.onrender.com)
+- **GitHub repository:** [SecondClass](https://github.com/kharlchristian/SecondClass-Tumamak-KharlChristian-G01)
+
+### Demo accounts
+
+The buyer and seller accounts are student accounts used to demonstrate the buyer and seller workflows. These are public demo credentials; do not reuse these passwords for personal accounts.
+
+Sign in using the listed email address and test password; the application authenticates with email rather than username.
+
+| Demo role | Username | Login email | Name | Test password |
+|---|---|---|---|---|
+| Buyer (student) | `student1demo` | `juan.delacruz@uni.edu` | Juan De la Cruz | `123student1test` |
+| Seller (student) | `student2demo` | `kerwin.noja@uni.edu` | Kerwin Noja | `123student2test` |
+| Administrator | `admindemo` | `kharlchristian.tumamak@uni.edu` | Kharl Christian Tumamak | `123admintest` |
+
+### Deployment steps followed
+
+1. Kept the application code in the GitHub repository and deployed the `main` branch.
+2. Used Supabase PostgreSQL as the hosted production database. Configured the database connection in Render using environment variables rather than committing credentials or a `.env` file.
+3. Created a Render web service connected to the repository. Set the production environment variables: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, and the `POSTGRES_*` database settings. Set `POSTGRES_SSLMODE=require` for Supabase.
+4. Set the Render build command to `pip install -r requirements.txt && python manage.py collectstatic --no-input`.
+5. Applied database migrations with `python manage.py migrate` and set the Render start command to `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`, not Django's development server.
+6. Opened the public HTTPS deployment and verified the student and administrator workflows.
+
 In another PowerShell window using the same `.venv`, run account tests without setting `DJANGO_TEST_DATABASE` to keep their database in memory:
 
 ```powershell
